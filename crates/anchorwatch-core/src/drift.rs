@@ -16,10 +16,13 @@
 //! to a warehouse and never holds a vendor credential. Definition
 //! shapes are read in the grading programme's gradeability order
 //! and routed on the document's own keys, never on its file name.
-//! First, the dbt semantic manifest, plain JSON in git. Second,
-//! the Snowflake semantic view YAML, which also declares a type
-//! per element, making type drift checkable where the dbt shape
-//! declares none. Third, the Databricks shapes, the metric view
+//! First, the dbt semantic manifest, plain JSON in git, and the
+//! Apache Ossie semantic model in either of its JSON and YAML
+//! forms, whose fields declare logical types, making type drift
+//! checkable in that shape too. Second, the Snowflake semantic
+//! view YAML, which also declares a type per element, making type
+//! drift checkable where the dbt shape declares none. Third, the
+//! Databricks shapes, the metric view
 //! YAML and the Genie space's serialized JSON, whose declared
 //! column configurations are the space's checkable surface. The
 //! live side is a JSON column listing in the shape this module
@@ -248,6 +251,7 @@ fn type_family(declared: &str) -> String {
         | "timestamp_ltz"
         | "timestamp_tz"
         | "timestamptz"
+        | "datetimetz"
         | "timestamp with time zone"
         | "timestamp without time zone"
         | "datetime" => "timestamp".to_string(),
@@ -382,11 +386,12 @@ pub fn load_live_schema(text: &str, source: &str, hash: String) -> Result<LiveSc
     })
 }
 
-/// A node in the narrow YAML reader. Only the block shapes a
+/// A node in the narrow YAML reader. The block shapes a
 /// machine-exported semantic view uses are represented, mappings,
-/// lists, and scalar values. Flow collections and block scalars
-/// are not read; a file using them fails to parse whole rather
-/// than being read approximately.
+/// lists, and scalar values, together with single-line flow maps
+/// whose values are scalars. Flow sequences and block scalars
+/// are not read as the collections they spell; a document whose
+/// read keys depend on them is outside the covered shapes.
 enum Yaml {
     Scalar(String),
     List(Vec<Yaml>),
@@ -483,6 +488,27 @@ fn yaml_split_key(text: &str) -> Option<(String, String)> {
     Some((key, value))
 }
 
+/// Parses a single-line flow map with scalar values, the shape
+/// a one-key object like an OSI field's expression takes in
+/// hand-authored YAML. Returns None when the value is not a flat
+/// flow map of that kind, so the document fails to parse rather
+/// than being read approximately.
+fn yaml_flow_map(value: &str) -> Option<Yaml> {
+    let inner = value.strip_prefix('{')?.strip_suffix('}')?.trim();
+    if inner.is_empty() {
+        return Some(Yaml::Map(Vec::new()));
+    }
+    let mut pairs = Vec::new();
+    for part in inner.split(',') {
+        let (key, raw) = yaml_split_key(part.trim())?;
+        if raw.is_empty() || raw.starts_with('{') || raw.starts_with('[') {
+            return None;
+        }
+        pairs.push((key, Yaml::Scalar(unquote_yaml(&raw))));
+    }
+    Some(Yaml::Map(pairs))
+}
+
 fn unquote_yaml(value: &str) -> String {
     let trimmed = value.trim();
     if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
@@ -564,6 +590,10 @@ fn yaml_block(lines: &[YamlLine], start: usize, indent: usize) -> Option<(Yaml, 
                         i += 1;
                     }
                 }
+            } else if raw_value.starts_with('{') {
+                let value = yaml_flow_map(&raw_value)?;
+                pairs.push((key, value));
+                i += 1;
             } else {
                 pairs.push((key, Yaml::Scalar(unquote_yaml(&raw_value))));
                 i += 1;
@@ -830,9 +860,214 @@ fn genie_from_parsed(root: &Parsed, source: &str, hash: String) -> Result<Defini
     })
 }
 
+/// The column an OSI field expression references. The primary
+/// expression is portable SQL whose identifiers name columns of
+/// the dataset's own source, so it forms a reference only when
+/// it is one plain identifier. A qualified or computed
+/// expression forms none, rather than dropping a qualifier that
+/// names some other relation and charging the dataset's source
+/// with it.
+fn osi_sql_column(sql: &str) -> Option<String> {
+    let sql = sql.trim();
+    if is_plain_identifier(sql) {
+        Some(sql.to_string())
+    } else {
+        None
+    }
+}
+
+/// The declared type an OSI field carries into the comparison.
+/// The specification's opaque type names a type outside the
+/// portable vocabulary and declares no portable type, so it
+/// carries none here. Spellings are stored lowercased, as the
+/// Snowflake loader stores its declared types, and a spelling
+/// outside the specification's vocabulary is carried as written,
+/// the family comparison folding it or matching it only against
+/// itself.
+fn osi_declared_type(raw: Option<&str>) -> Option<String> {
+    let lowered = raw?.trim().to_lowercase();
+    if lowered.is_empty() || lowered == "opaque" {
+        None
+    } else {
+        Some(lowered)
+    }
+}
+
+/// Loads an Apache Ossie (OSI) semantic model in its JSON form as
+/// a definition snapshot. See `load_ossie_yaml_model` for the
+/// mapping; the two forms of one model yield the same references.
+pub fn load_ossie_json_model(
+    text: &str,
+    source: &str,
+    hash: String,
+) -> Result<Definitions, String> {
+    let root = parse(text).ok_or_else(|| format!("definitions do not parse as JSON: {source}"))?;
+    ossie_from_parsed(&root, source, hash)
+}
+
+fn ossie_from_parsed(root: &Parsed, source: &str, hash: String) -> Result<Definitions, String> {
+    let datasets = root
+        .get("datasets")
+        .and_then(|v| v.as_arr())
+        .ok_or_else(|| format!("no datasets array in {source}"))?;
+    if datasets.is_empty() {
+        return Err(format!("the datasets array is empty in {source}"));
+    }
+    let model = root
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("(unnamed)")
+        .to_string();
+    let mut references = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for dataset in datasets {
+        let Some(dataset_name) = dataset.get("name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(relation) = dataset
+            .get("source")
+            .and_then(|v| v.as_str())
+            .map(normalize_relation)
+        else {
+            continue;
+        };
+        let Some(fields) = dataset.get("fields").and_then(|v| v.as_arr()) else {
+            continue;
+        };
+        for field in fields {
+            let Some(field_name) = field.get("name").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let Some(sql) = field
+                .get("expression")
+                .and_then(|v| v.get("sql"))
+                .and_then(|v| v.as_str())
+            else {
+                continue;
+            };
+            let Some(column) = osi_sql_column(sql) else {
+                continue;
+            };
+            let artifact = format!("{dataset_name}.field.{field_name}");
+            if !seen.insert(artifact.clone()) {
+                continue;
+            }
+            references.push(ColumnRef {
+                artifact,
+                model: model.clone(),
+                kind: "field".to_string(),
+                relation: relation.clone(),
+                column,
+                declared_type: osi_declared_type(field.get("datatype").and_then(|v| v.as_str())),
+            });
+        }
+    }
+    references.sort_by(|a, b| a.artifact.cmp(&b.artifact));
+    Ok(Definitions {
+        format: "ossie-semantic-model".to_string(),
+        source: source.to_string(),
+        hash,
+        models: 1,
+        references,
+    })
+}
+
+/// Loads an Apache Ossie (OSI) semantic model in its YAML form as
+/// a definition snapshot. The document is one model at the root.
+/// Each dataset names the physical source its fields are judged
+/// against, and a field whose primary expression is a plain
+/// column identifier references that column of the source, with
+/// the field's declared logical type riding the reference.
+/// Relationships, metrics, and keys name the model's own fields
+/// rather than source columns, so they are not references here.
+/// Judging them is model-internal validation, not drift against
+/// the live schema. The earlier array-wrapped document shape is
+/// not read. The current specification accepts only the flat
+/// shape and directs that wrapped documents be migrated.
+/// Dataset and field names are unique within a model under the
+/// specification, and a repeated artifact's first occurrence
+/// stands.
+pub fn load_ossie_yaml_model(
+    text: &str,
+    source: &str,
+    hash: String,
+) -> Result<Definitions, String> {
+    let root =
+        parse_yaml(text).ok_or_else(|| format!("definitions do not parse as YAML: {source}"))?;
+    ossie_from_yaml(&root, source, hash)
+}
+
+fn ossie_from_yaml(root: &Yaml, source: &str, hash: String) -> Result<Definitions, String> {
+    let datasets = root
+        .get("datasets")
+        .and_then(|v| v.as_list())
+        .ok_or_else(|| format!("no datasets list in {source}"))?;
+    if datasets.is_empty() {
+        return Err(format!("the datasets list is empty in {source}"));
+    }
+    let model = root
+        .get("name")
+        .and_then(|v| v.as_scalar())
+        .unwrap_or("(unnamed)")
+        .to_string();
+    let mut references = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for dataset in datasets {
+        let Some(dataset_name) = dataset.get("name").and_then(|v| v.as_scalar()) else {
+            continue;
+        };
+        let Some(relation) = dataset
+            .get("source")
+            .and_then(|v| v.as_scalar())
+            .map(normalize_relation)
+        else {
+            continue;
+        };
+        let Some(fields) = dataset.get("fields").and_then(|v| v.as_list()) else {
+            continue;
+        };
+        for field in fields {
+            let Some(field_name) = field.get("name").and_then(|v| v.as_scalar()) else {
+                continue;
+            };
+            let Some(sql) = field
+                .get("expression")
+                .and_then(|v| v.get("sql"))
+                .and_then(|v| v.as_scalar())
+            else {
+                continue;
+            };
+            let Some(column) = osi_sql_column(sql) else {
+                continue;
+            };
+            let artifact = format!("{dataset_name}.field.{field_name}");
+            if !seen.insert(artifact.clone()) {
+                continue;
+            }
+            references.push(ColumnRef {
+                artifact,
+                model: model.clone(),
+                kind: "field".to_string(),
+                relation: relation.clone(),
+                column,
+                declared_type: osi_declared_type(field.get("datatype").and_then(|v| v.as_scalar())),
+            });
+        }
+    }
+    references.sort_by(|a, b| a.artifact.cmp(&b.artifact));
+    Ok(Definitions {
+        format: "ossie-semantic-model".to_string(),
+        source: source.to_string(),
+        hash,
+        models: 1,
+        references,
+    })
+}
+
 /// Loads a JSON definition snapshot, routing on the document's own
 /// keys. A document with data sources is a Genie space; a document
-/// with semantic models is a dbt manifest.
+/// with semantic models is a dbt manifest; a document with a
+/// datasets array is an Apache Ossie semantic model.
 pub fn load_json_definitions(
     text: &str,
     source: &str,
@@ -843,14 +1078,18 @@ pub fn load_json_definitions(
         genie_from_parsed(&root, source, hash)
     } else if root.get("semantic_models").is_some() {
         dbt_from_parsed(&root, source, hash)
+    } else if root.get("datasets").is_some() {
+        ossie_from_parsed(&root, source, hash)
     } else {
         Err(format!("unrecognized JSON definition shape in {source}"))
     }
 }
 
 /// Loads a YAML definition snapshot, routing on the document's own
-/// keys. A document with a tables list is a Snowflake semantic
-/// view; a document with a source is a Databricks metric view.
+/// keys. A document with a datasets list is an Apache Ossie
+/// semantic model; a document with a tables list is a Snowflake
+/// semantic view; a document with a source is a Databricks metric
+/// view.
 pub fn load_yaml_definitions(
     text: &str,
     source: &str,
@@ -858,7 +1097,9 @@ pub fn load_yaml_definitions(
 ) -> Result<Definitions, String> {
     let root =
         parse_yaml(text).ok_or_else(|| format!("definitions do not parse as YAML: {source}"))?;
-    if root.get("tables").and_then(|v| v.as_list()).is_some() {
+    if root.get("datasets").is_some() {
+        ossie_from_yaml(&root, source, hash)
+    } else if root.get("tables").and_then(|v| v.as_list()).is_some() {
         snowflake_from_yaml(&root, source, hash)
     } else if root.get("source").and_then(|v| v.as_scalar()).is_some() {
         metric_view_from_yaml(&root, source, hash)
@@ -1197,7 +1438,7 @@ fn write_drift_state(state_dir: &Path, report: &DriftReport) -> Result<(), Strin
 mod tests {
     use super::{
         DriftAuditor, StubDriftAuditor, load_dbt_manifest, load_json_definitions, load_live_schema,
-        load_snowflake_view, load_yaml_definitions,
+        load_ossie_json_model, load_ossie_yaml_model, load_snowflake_view, load_yaml_definitions,
     };
 
     const MANIFEST: &str = r#"{
@@ -1410,5 +1651,225 @@ measures:
         let manifest = r#"{"semantic_models": [{"name": "m", "node_relation": {"relation_name": "t"}, "measures": [{"name": "x", "agg": "sum", "expr": "amount * 2"}]}]}"#;
         let definitions = load_dbt_manifest(manifest, "m.json", "d".to_string()).unwrap();
         assert_eq!(definitions.references.len(), 0);
+    }
+
+    const OSSIE_YAML: &str = r#"version: 0.3.0.dev0
+name: sales_analytics
+datasets:
+  - name: orders
+    source: sales.public.orders
+    primary_key: [order_id]
+    fields:
+      - name: order_id
+        expression:
+          sql: order_id
+        datatype: Integer
+      - name: amount
+        expression:
+          sql: amount
+        datatype: Decimal
+      - name: placed_at
+        expression:
+          sql: placed_at
+        datatype: DateTimeTz
+      - name: total
+        expression:
+          sql: amount * quantity
+        datatype: Decimal
+      - name: region_code
+        expression:
+          dialects:
+            - dialect: SNOWFLAKE
+              expression: region_code
+      - name: payload
+        expression:
+          sql: payload
+        datatype: Opaque
+    metrics:
+      - name: total_amount
+        expression:
+          sql: SUM(amount)
+  - name: customers
+    source: sales.public.customers
+    fields:
+      - name: id
+        expression:
+          sql: id
+        datatype: Integer
+relationships:
+  - name: orders_to_customers
+    from: orders
+    to: customers
+    from_columns: [customer_id]
+    to_columns: [id]
+metrics:
+  - name: revenue_per_customer
+    expression:
+      sql: SUM(orders.amount) / COUNT(DISTINCT customers.id)
+"#;
+
+    const OSSIE_JSON: &str = r#"{
+      "version": "0.3.0.dev0",
+      "name": "sales_analytics",
+      "datasets": [
+        {"name": "orders", "source": "sales.public.orders", "fields": [
+          {"name": "order_id", "expression": {"sql": "order_id"}, "datatype": "Integer"},
+          {"name": "amount", "expression": {"sql": "amount"}, "datatype": "Decimal"},
+          {"name": "placed_at", "expression": {"sql": "placed_at"}, "datatype": "DateTimeTz"},
+          {"name": "total", "expression": {"sql": "amount * quantity"}, "datatype": "Decimal"},
+          {"name": "region_code", "expression": {"dialects": [{"dialect": "SNOWFLAKE", "expression": "region_code"}]}},
+          {"name": "payload", "expression": {"sql": "payload"}, "datatype": "Opaque"}
+        ]},
+        {"name": "customers", "source": "sales.public.customers", "fields": [
+          {"name": "id", "expression": {"sql": "id"}, "datatype": "Integer"}
+        ]}
+      ]
+    }"#;
+
+    const OSSIE_LIVE: &str = r#"{
+      "tables": {
+        "sales.public.orders": {"columns": [
+          {"name": "order_id", "type": "INTEGER"},
+          {"name": "amount", "type": "TEXT"},
+          {"name": "placed_at", "type": "TIMESTAMP_NTZ"},
+          {"name": "payload", "type": "BINARY"}
+        ]}
+      }
+    }"#;
+
+    #[test]
+    fn the_ossie_model_routes_by_shape_and_reads_dataset_fields() {
+        let definitions = load_yaml_definitions(OSSIE_YAML, "model.yaml", "d".to_string()).unwrap();
+        assert_eq!(definitions.format, "ossie-semantic-model");
+        assert_eq!(definitions.models, 1);
+        // The computed field, the dialects-only field, the metrics,
+        // and the relationship name fields, not source columns.
+        assert_eq!(definitions.references.len(), 5);
+        let amount = definitions
+            .references
+            .iter()
+            .find(|r| r.artifact == "orders.field.amount")
+            .unwrap();
+        assert_eq!(amount.model, "sales_analytics");
+        assert_eq!(amount.relation, "sales.public.orders");
+        assert_eq!(amount.column, "amount");
+        assert_eq!(amount.declared_type.as_deref(), Some("decimal"));
+        let placed = definitions
+            .references
+            .iter()
+            .find(|r| r.artifact == "orders.field.placed_at")
+            .unwrap();
+        assert_eq!(placed.declared_type.as_deref(), Some("datetimetz"));
+        let payload = definitions
+            .references
+            .iter()
+            .find(|r| r.artifact == "orders.field.payload")
+            .unwrap();
+        assert_eq!(payload.declared_type, None);
+    }
+
+    #[test]
+    fn the_ossie_json_form_yields_the_yaml_forms_references() {
+        let yaml = load_ossie_yaml_model(OSSIE_YAML, "model.yaml", "d".to_string()).unwrap();
+        let direct = load_ossie_json_model(OSSIE_JSON, "model.json", "d".to_string()).unwrap();
+        assert_eq!(direct.format, "ossie-semantic-model");
+        assert_eq!(direct.models, 1);
+        assert_eq!(direct.references, yaml.references);
+        let routed = load_json_definitions(OSSIE_JSON, "model.json", "d".to_string()).unwrap();
+        assert_eq!(routed.format, "ossie-semantic-model");
+        assert_eq!(routed.references, yaml.references);
+    }
+
+    #[test]
+    fn the_ossie_model_audits_against_the_live_schema() {
+        let definitions = load_ossie_yaml_model(OSSIE_YAML, "model.yaml", "d".to_string()).unwrap();
+        let live = load_live_schema(OSSIE_LIVE, "live.json", "l".to_string()).unwrap();
+        let findings = StubDriftAuditor.audit(&definitions, &live);
+        // The customers relation is absent whole; the amount column
+        // stands under a text type against a declared decimal. The
+        // timezone datetime folds to the timestamp family and the
+        // opaque field declares no type, so neither is charged.
+        assert_eq!(findings.len(), 2);
+        assert_eq!(findings[0].rule_id, "AW-DRF-01");
+        assert_eq!(findings[0].artifact, "customers.field.id");
+        assert_eq!(findings[1].rule_id, "AW-DRF-03");
+        assert_eq!(findings[1].artifact, "orders.field.amount");
+    }
+
+    #[test]
+    fn the_array_wrapped_ossie_shape_is_not_read() {
+        let json = r#"{"semantic_model": [{"name": "m", "datasets": []}]}"#;
+        assert!(load_json_definitions(json, "model.json", "d".to_string()).is_err());
+        let yaml = "semantic_model:\n  - name: m\n";
+        assert!(load_yaml_definitions(yaml, "model.yaml", "d".to_string()).is_err());
+    }
+
+    #[test]
+    fn a_flow_style_expression_still_forms_its_reference() {
+        let yaml = r#"version: 0.3.0.dev0
+name: flow_model
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: amount
+        expression: {sql: amount}
+        datatype: Decimal
+        dimension: {}
+"#;
+        let definitions = load_yaml_definitions(yaml, "model.yaml", "d".to_string()).unwrap();
+        assert_eq!(definitions.references.len(), 1);
+        assert_eq!(definitions.references[0].artifact, "orders.field.amount");
+        assert_eq!(definitions.references[0].column, "amount");
+    }
+
+    #[test]
+    fn an_empty_datasets_array_is_refused() {
+        let json = r#"{"version": "0.3.0.dev0", "name": "m", "datasets": []}"#;
+        assert!(load_json_definitions(json, "model.json", "d".to_string()).is_err());
+        let yaml = "version: 0.3.0.dev0\nname: m\ndatasets: []\n";
+        assert!(load_yaml_definitions(yaml, "model.yaml", "d".to_string()).is_err());
+    }
+
+    #[test]
+    fn a_hybrid_yaml_document_routes_to_the_ossie_shape() {
+        let yaml = r#"name: hybrid
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: amount
+        expression:
+          sql: amount
+tables:
+  - name: other
+"#;
+        let definitions = load_yaml_definitions(yaml, "model.yaml", "d".to_string()).unwrap();
+        assert_eq!(definitions.format, "ossie-semantic-model");
+        assert_eq!(definitions.references.len(), 1);
+    }
+
+    #[test]
+    fn ossie_edge_shapes_are_judged_as_written() {
+        // A nameless model still checks, under the unnamed label. A
+        // dataset with no source contributes nothing. A qualified
+        // expression forms no reference. A repeated artifact's
+        // first occurrence stands.
+        let json = r#"{
+          "datasets": [
+            {"name": "orders", "source": "sales.public.orders", "fields": [
+              {"name": "amount", "expression": {"sql": "amount"}},
+              {"name": "amount", "expression": {"sql": "amount"}},
+              {"name": "distant", "expression": {"sql": "other.amount"}}
+            ]},
+            {"name": "ghost", "fields": [
+              {"name": "id", "expression": {"sql": "id"}}
+            ]}
+          ]
+        }"#;
+        let definitions = load_ossie_json_model(json, "model.json", "d".to_string()).unwrap();
+        assert_eq!(definitions.references.len(), 1);
+        assert_eq!(definitions.references[0].artifact, "orders.field.amount");
+        assert_eq!(definitions.references[0].model, "(unnamed)");
     }
 }
