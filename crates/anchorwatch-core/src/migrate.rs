@@ -1559,11 +1559,17 @@ fn rewrite_resource_line(line: &str) -> Option<String> {
     }
     let rest = line[colon + "resource:".len()..].trim_start();
     let token = rest.split_whitespace().next()?;
-    if !is_bare_bundle_path(&unquote(token)) {
+    let inner = unquote(token);
+    if !is_bare_bundle_path(&inner) {
         return None;
     }
     let start = line[colon..].find(token)? + colon;
-    Some(format!("{}/{token}", &line[..start]))
+    if token.starts_with('"') || token.starts_with('\'') {
+        let quote = &token[..1];
+        Some(format!("{}{quote}/{inner}{quote}", &line[..start]))
+    } else {
+        Some(format!("{}/{token}", &line[..start]))
+    }
 }
 
 /// What one native conversion measured, for the ledger counts.
