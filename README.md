@@ -16,7 +16,7 @@ The engine has hard limits it never crosses on its own. It never edits the meani
 
 anchorwatch also checks semantic layer definitions against the live warehouse schema they describe, the upkeep half of a cross-ecosystem grading programme. Definitions drift from the warehouse quietly. A column a metric depends on is renamed or dropped, a declared type stops matching the live one, and nothing notices until a dashboard breaks. The check compares an exported definition against an exported live schema and queues every divergence as a drift item, with a rename proposal where exactly one plausible rename exists.
 
-The engine never connects to a warehouse and never holds a vendor credential. Both sides are exported files. Definitions are read in the shapes the vendors export, dbt and Ossie semantic manifests, Snowflake semantic view definitions, Databricks metric views, and Genie space exports, routed by the document's own contents rather than its file name. The live side is one documented JSON shape listing relations and their columns.
+The engine never connects to a warehouse and never holds a vendor credential. Both sides are exported files. Definitions are read in the shapes the vendors export, dbt and Ossie semantic manifests, Snowflake semantic view definitions, Databricks metric views, Genie space exports, and Neo4j Ontology Graph Specification documents, routed by the document's own contents rather than its file name. The live side is one documented JSON shape listing relations and their columns.
 
 ## How it is used
 
