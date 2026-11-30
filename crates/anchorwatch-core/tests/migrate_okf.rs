@@ -222,6 +222,36 @@ fn a_quoted_sources_path_is_rewritten_inside_its_quotes() {
 }
 
 #[test]
+fn a_spaced_quoted_sources_path_is_carried_whole_and_rewrites_keep_their_tail() {
+    let dir = out_dir("v02-spaced-source");
+    std::fs::create_dir_all(&dir).unwrap();
+    write_file(
+        &dir,
+        "index.md",
+        "---\nokf_version: \"0.2\"\ntitle: Older bundle\n---\n\n# Older\n",
+    );
+    write_file(
+        &dir,
+        "notes.md",
+        "---\ntype: Note\ntitle: Notes\nsources:\n  - id: s1\n    resource: \"assets/my file.pdf\"\n  - id: s2\n    resource: \"assets/rates.pdf\" # the rates file\n  - id: s3\n    resource: assets/raw.pdf # plain\n  - id: s4\n    resource: \"assets/open.pdf\n---\n\nNotes.\n",
+    );
+    let out = out_dir("v02-spaced-source-out");
+    let report = run_migration(&OkfNativeProfile, &dir, &out, "2026-11-24T00:00:00Z").unwrap();
+    assert_eq!(report.concepts_written, 1);
+    let notes = std::fs::read_to_string(out.join("notes.md")).unwrap();
+    // A quoted value is judged whole, to its closing quote: the
+    // spaced path is no bare path and its line is carried whole,
+    // and a value whose quote never closes is likewise not
+    // judged by its first fragment.
+    assert!(notes.contains("resource: \"assets/my file.pdf\""));
+    assert!(notes.contains("resource: \"assets/open.pdf"));
+    assert!(!notes.contains("\"/\"assets/my"));
+    // A rewrite keeps what followed the value on its line.
+    assert!(notes.contains("resource: \"/assets/rates.pdf\" # the rates file"));
+    assert!(notes.contains("resource: /assets/raw.pdf # plain"));
+}
+
+#[test]
 fn two_runs_write_byte_identical_bundles() {
     let source = fixture("determinism");
     let first_out = out_dir("det1");
