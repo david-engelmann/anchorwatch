@@ -64,7 +64,8 @@ The same run as a script, with its recorded output, is examples/upkeep-demo.sh a
 ## Docs
 
 - [docs/README.md](docs/README.md): commands, queue reasons, and where each lives in the source.
-- [examples/](examples/): the example bundle and the dry-run demo with its output.
+- [docs/DRIFT.md](docs/DRIFT.md): the drift check's inputs, rules and cadence, with a recorded run.
+- [examples/](examples/): the example bundle, the drift fixtures, and both demos with their output.
 
 ## The upkeep pass
 

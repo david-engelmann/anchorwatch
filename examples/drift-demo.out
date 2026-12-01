@@ -1,0 +1,47 @@
+$ anchorwatch drift --definitions examples/drift/manifest.json --live examples/drift/live-drifted.json --state STATE --as-of 2026-11-24T00:00:00Z --apply --format md
+# Drift check run-f855bf12b419
+
+As of 2026-11-24T00:00:00Z. Auditor stub. Definitions 2f624a0557ea3eaca48cc0a182a3a6b907805d8b171951d60a60ad6d07c9de9e (1 models, 4 references). Live schema 6b89d83f90067c68394513f02fdb504f0dc71b9e189ff5e4799187251317c5bb.
+
+## Findings
+
+- AW-DRF-01 on orders.measure.revenue (error)
+- AW-DRF-02 on orders.dimension.ordered_on (warning)
+
+## Queue
+
+- orders.measure.revenue DEFINITION DRIFT [open; first raised run-f855bf12b419; last confirmed run-f855bf12b419]
+- orders.dimension.ordered_on DEFINITION DRIFT [open; first raised run-f855bf12b419; last confirmed run-f855bf12b419]
+
+Raised 2 new items; closed 0 items.
+
+## Actions
+
+- drift queue and check state written
+
+## Notes
+
+- no previous drift queue; this check establishes the drift baseline
+exit 0
+$ anchorwatch drift --definitions examples/drift/manifest.json --live examples/drift/live-fixed.json --state STATE --as-of 2026-11-25T00:00:00Z --apply --format md
+# Drift check run-72802cf740bf
+
+As of 2026-11-25T00:00:00Z. Auditor stub. Definitions 2f624a0557ea3eaca48cc0a182a3a6b907805d8b171951d60a60ad6d07c9de9e (1 models, 4 references). Live schema bd0a8b8b0bbde0e6ad828be1c7551522c9cb0c0eed2dea5110f2074aa764c4a9.
+
+## Findings
+
+None.
+
+## Queue
+
+No open items.
+
+Raised 0 new items; closed 2 items.
+
+## Actions
+
+- drift queue and check state written
+
+## Notes
+
+exit 0

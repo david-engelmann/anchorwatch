@@ -1,0 +1,11 @@
+{
+  "tables": {
+    "analytics.orders": {
+      "columns": [
+        {"name": "order_id", "type": "integer"},
+        {"name": "channel", "type": "text"},
+        {"name": "orderdate", "type": "date"}
+      ]
+    }
+  }
+}

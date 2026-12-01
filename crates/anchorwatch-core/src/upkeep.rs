@@ -239,6 +239,12 @@ fn finding_item(finding: &Finding, reason: &str, run_id: &str) -> QueueItem {
     item
 }
 
+/// Runs one upkeep pass over the bundle at `root`, pinned to the
+/// `as_of` instant, with findings from `auditor`. A dry run computes
+/// the whole report and writes nothing; apply mode also writes the
+/// queue, the pass state, regenerated indexes, any type
+/// restoration and the log entry.
+/// Fails when `as_of` does not parse or the bundle cannot be loaded.
 pub fn run_pass(
     root: &Path,
     as_of: &str,
