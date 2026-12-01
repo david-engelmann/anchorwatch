@@ -2,6 +2,70 @@
 
 anchorwatch is a deterministic upkeep engine for knowledge bundles written in the Open Knowledge Format, OKF v0.3. A bundle that nobody maintains quietly goes stale. Facts pass their review dates, verification lapses, one document replaces another without the replacement being recorded, and the index drifts away from the files it lists. anchorwatch runs the scheduled pass that catches all of that and writes down what it did.
 
+## Run it from a clone
+
+The repository carries a three-concept example bundle in examples/bundle: one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. One dry-run pass over it at a pinned date:
+
+```sh
+git clone https://github.com/david-engelmann/anchorwatch
+cd anchorwatch
+cargo build --locked -p anchorwatch-cli
+target/debug/anchorwatch upkeep --bundle examples/bundle --as-of 2026-11-24T00:00:00Z --format md
+```
+
+Real output. The pass exits 0, queues four items for a human, and writes nothing:
+
+```text
+# Upkeep pass run-36e62ede19ee
+
+As of 2026-11-24T00:00:00Z. Mode dry-run. Bundle snapshot b76b74352f98. 3 concepts. Auditor perishables (schema 2).
+
+Queue: 4 items, 4 raised by this pass, 0 closed on evidence.
+
+## Queue
+
+- SUPERSESSION DEFECT on concepts/old-pricing.md (open): rule_id DANGLING_SUPERSEDED_BY, detail superseded_by concepts/pricing.md does not resolve to a concept in the bundle
+- NO REVIEW DATE on concepts/old-pricing.md (open): stale_after (absent)
+- STALE on concepts/refund-window.md (open): rule_id STALE_BUT_STABLE, detail stale_after 2026-11-01 has passed at the pinned clock and the concept still presents as stable. Stale means check again, it does not mean false
+- NO REVIEW DATE on concepts/support-hours.md (open): stale_after (absent)
+
+## Auditor findings
+
+- DANGLING_SUPERSEDED_BY on concepts/old-pricing.md (error)
+- STALE_BUT_STABLE on concepts/refund-window.md (warning)
+
+## Actions
+
+- dry-run: no files written
+
+## Notes
+
+- no previous pass state; this pass establishes the tier baseline
+```
+
+The same run as a script, with its recorded output, is examples/upkeep-demo.sh and examples/upkeep-demo.out.
+
+## Scope and boundaries
+
+| anchorwatch does | anchorwatch does not |
+| --- | --- |
+| Queue stale, lapsed, unreviewed and defective concepts with a reason and evidence | Edit the meaning of a document |
+| Regenerate indexes whose link sets drifted | Touch an index that carries hand-written prose |
+| Restore a stripped `type` key from the migrator's manifest | Stamp a verification event or invent a review date |
+| Report supersession defects | Choose what supersedes what, or delete a file |
+| Re-execute declared computations with --attest | Spawn an interpreter unless --attest is named |
+| Compare exported definitions against an exported live schema | Connect to a warehouse or hold a vendor credential |
+| Produce the same report for the same bundle and pinned date | Schedule itself: cron or CI runs it |
+
+## Related repos
+
+- [perishables](https://github.com/david-engelmann/perishables), the trust auditor whose core library anchorwatch consumes through its auditor contract.
+
+## Docs
+
+- [docs/README.md](docs/README.md): commands, queue reasons, and where each lives in the source.
+- [examples/](examples/): the example bundle and the dry-run demo with its output.
+
 ## The upkeep pass
 
 An upkeep pass walks a bundle and performs the maintenance the OKF spec leaves to the bundle owner. It recomputes which concepts have passed their `stale_after` review date, working from the trust auditor's freshness findings. It checks the currency of each concept's verification against the auditor and queues anything lapsed for re-verification. It audits the supersessions the bundle declares for defects such as cycles, missing targets, and current documents pointing at deprecated ones. It checks declared provenance for sources that no longer resolve and for content that has drifted from its recorded hash. It regenerates bundle indexes whose link sets have drifted, leaving any index that carries hand-written prose untouched. And when a concept's type key has been stripped, it restores the key from the migrator's manifest and logs the repair, the one frontmatter change the engine is allowed to make on its own.
@@ -34,7 +98,7 @@ The upkeep command runs one pass over a bundle. Without --apply it reports and w
 
 The programme's other half is a migrator that converts an existing knowledge tree into an OKF v0.3 bundle. Conversion is driven by a source profile, and every construct the profile finds is accounted for in a loss ledger that ships with the bundle in Markdown and JSON forms. Each entry names the construct, how often it occurred, what happened to it, and whether losing it was load-bearing. A run that cannot account for every construct it found fails before it writes anything. A ledger claiming nothing was lost fails the run's honesty gate, and a load-bearing construct recorded as lost fails it too, visibly, in the report and in the command's exit status.
 
-Two profiles ship with the tool. The claude-memory profile converts a Muse memory tree, with people and groups mapped or preserved as extension keys and the curated memory file and the dated daily logs split into one concept per section at their own headings. The okf-native profile converts a bundle that is already OKF, at any declared version, carrying concepts, assets, log history, and bundle metadata across, and rewriting the path values whose meaning changed between 0.2 and 0.3 so they name the same targets under the new reading.
+Two profiles ship with the tool. The claude-memory profile converts an agent runtime memory tree, with people and groups mapped or preserved as extension keys and the curated memory file and the dated daily logs split into one concept per section at their own headings. The okf-native profile converts a bundle that is already OKF, at any declared version, carrying concepts, assets, log history, and bundle metadata across, and rewriting the path values whose meaning changed between 0.2 and 0.3 so they name the same targets under the new reading.
 
 ## Building
 

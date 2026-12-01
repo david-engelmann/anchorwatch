@@ -1,0 +1,27 @@
+$ anchorwatch upkeep --bundle examples/bundle --as-of 2026-11-24T00:00:00Z --format md
+# Upkeep pass run-36e62ede19ee
+
+As of 2026-11-24T00:00:00Z. Mode dry-run. Bundle snapshot b76b74352f98. 3 concepts. Auditor perishables (schema 2).
+
+Queue: 4 items, 4 raised by this pass, 0 closed on evidence.
+
+## Queue
+
+- SUPERSESSION DEFECT on concepts/old-pricing.md (open): rule_id DANGLING_SUPERSEDED_BY, detail superseded_by concepts/pricing.md does not resolve to a concept in the bundle
+- NO REVIEW DATE on concepts/old-pricing.md (open): stale_after (absent)
+- STALE on concepts/refund-window.md (open): rule_id STALE_BUT_STABLE, detail stale_after 2026-11-01 has passed at the pinned clock and the concept still presents as stable. Stale means check again, it does not mean false
+- NO REVIEW DATE on concepts/support-hours.md (open): stale_after (absent)
+
+## Auditor findings
+
+- DANGLING_SUPERSEDED_BY on concepts/old-pricing.md (error)
+- STALE_BUT_STABLE on concepts/refund-window.md (warning)
+
+## Actions
+
+- dry-run: no files written
+
+## Notes
+
+- no previous pass state; this pass establishes the tier baseline
+exit 0
