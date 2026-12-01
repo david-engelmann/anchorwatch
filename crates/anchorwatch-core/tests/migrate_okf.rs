@@ -195,6 +195,33 @@ fn a_v03_bundle_needs_no_path_rewrite() {
 }
 
 #[test]
+fn a_quoted_sources_path_is_rewritten_inside_its_quotes() {
+    let dir = out_dir("v02-quoted-source");
+    std::fs::create_dir_all(&dir).unwrap();
+    write_file(
+        &dir,
+        "index.md",
+        "---\nokf_version: \"0.2\"\ntitle: Older bundle\n---\n\n# Older\n",
+    );
+    write_file(
+        &dir,
+        "notes.md",
+        "---\ntype: Note\ntitle: Notes\nsources:\n  - id: s1\n    resource: \"assets/rates.pdf\"\n  - id: s2\n    resource: 'assets/raw.pdf'\n---\n\nNotes.\n",
+    );
+    let out = out_dir("v02-quoted-source-out");
+    let report = run_migration(&OkfNativeProfile, &dir, &out, "2026-11-24T00:00:00Z").unwrap();
+    assert_eq!(report.concepts_written, 1);
+    let notes = std::fs::read_to_string(out.join("notes.md")).unwrap();
+    // The rewrite's slash belongs inside the value's quotes, as
+    // the top-level rewriter places it; outside them the value
+    // resolves as neither the bare form nor the rooted one.
+    assert!(notes.contains("resource: \"/assets/rates.pdf\""));
+    assert!(notes.contains("resource: '/assets/raw.pdf'"));
+    assert!(!notes.contains("resource: /\""));
+    assert!(!notes.contains("resource: /'"));
+}
+
+#[test]
 fn two_runs_write_byte_identical_bundles() {
     let source = fixture("determinism");
     let first_out = out_dir("det1");
