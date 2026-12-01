@@ -1558,17 +1558,38 @@ fn rewrite_resource_line(line: &str) -> Option<String> {
         return None;
     }
     let rest = line[colon + "resource:".len()..].trim_start();
-    let token = rest.split_whitespace().next()?;
+    let (token, tail) = value_span(rest)?;
     let inner = unquote(token);
     if !is_bare_bundle_path(&inner) {
         return None;
     }
-    let start = line[colon..].find(token)? + colon;
+    // The remainder is a suffix of the line, so the difference
+    // of their lengths is the offset the value starts at.
+    let start = line.len() - rest.len();
     if token.starts_with('"') || token.starts_with('\'') {
         let quote = &token[..1];
-        Some(format!("{}{quote}/{inner}{quote}", &line[..start]))
+        Some(format!("{}{quote}/{inner}{quote}{tail}", &line[..start]))
     } else {
-        Some(format!("{}/{token}", &line[..start]))
+        Some(format!("{}/{token}{tail}", &line[..start]))
+    }
+}
+
+/// The span of a sources entry's resource value at the head of
+/// a line remainder, with what follows it on the line. A quoted
+/// value runs to its closing quote, so a value carrying spaces
+/// is judged whole rather than by its first fragment; any
+/// other value runs to the next whitespace. None when a
+/// quoted value never closes, so its line is carried whole
+/// rather than judged by a fragment.
+fn value_span(rest: &str) -> Option<(&str, &str)> {
+    let first = rest.chars().next()?;
+    if first == '"' || first == '\'' {
+        let closing = rest[1..].find(first)?;
+        let end = closing + 2;
+        Some((&rest[..end], &rest[end..]))
+    } else {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        Some((&rest[..end], &rest[end..]))
     }
 }
 
