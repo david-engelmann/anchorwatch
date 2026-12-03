@@ -64,9 +64,10 @@ The same run as a script is [examples/upkeep-demo.sh](examples/upkeep-demo.sh), 
 
 ## Docs
 
+- [docs/WHY-ANCHORWATCH.md](docs/WHY-ANCHORWATCH.md), the problem, the mechanism and measured results with the commands that reproduce them.
 - [docs/README.md](docs/README.md), the commands, the queue reasons, and where each lives in the source.
 - [docs/DRIFT.md](docs/DRIFT.md), the drift check's inputs, rules and cadence, with a recorded run.
-- [examples/](examples/), the example bundle, the drift fixtures, and both demos with their output.
+- [examples/README.md](examples/README.md), the example bundle, the drift fixtures, and every demo with its output.
 
 ## The upkeep pass
 

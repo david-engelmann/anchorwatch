@@ -2,6 +2,10 @@
 
 This page indexes the project and names the source behind each part. The top-level README explains what the engine does and shows a real run.
 
+## Write up
+
+[WHY-ANCHORWATCH.md](WHY-ANCHORWATCH.md) covers the problem, why it matters now, the mechanism, and measured results with the commands that reproduce them.
+
 ## Commands
 
 | Command | What it does | Source |
