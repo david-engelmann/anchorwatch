@@ -1,0 +1,14 @@
+{
+  "semantic_models": [
+    {
+      "name": "orders",
+      "node_relation": {"relation_name": "analytics.orders"},
+      "entities": [{"name": "order_id", "type": "primary", "expr": "order_id"}],
+      "dimensions": [
+        {"name": "channel", "type": "categorical", "expr": "channel"},
+        {"name": "ordered_on", "type": "time", "expr": "order_date"}
+      ],
+      "measures": [{"name": "revenue", "agg": "sum", "expr": "amount"}]
+    }
+  ]
+}

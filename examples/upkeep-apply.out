@@ -1,0 +1,120 @@
+$ anchorwatch upkeep --bundle bundle --as-of 2026-11-24T00:00:00Z --format md > first.md
+exit 0
+$ anchorwatch upkeep --bundle bundle --as-of 2026-11-24T00:00:00Z --format md > second.md
+exit 0
+$ cmp first.md second.md && echo "the two dry run reports are byte identical"
+the two dry run reports are byte identical
+
+$ anchorwatch upkeep --bundle bundle --as-of 2026-11-24T00:00:00Z --apply --format md
+# Upkeep pass run-36e62ede19ee
+
+As of 2026-11-24T00:00:00Z. Mode apply. Bundle snapshot b76b74352f98. 3 concepts. Auditor perishables (schema 2).
+
+Queue: 4 items, 4 raised by this pass, 0 closed on evidence.
+
+## Queue
+
+- SUPERSESSION DEFECT on concepts/old-pricing.md (open): rule_id DANGLING_SUPERSEDED_BY, detail superseded_by concepts/pricing.md does not resolve to a concept in the bundle
+- NO REVIEW DATE on concepts/old-pricing.md (open): stale_after (absent)
+- STALE on concepts/refund-window.md (open): rule_id STALE_BUT_STABLE, detail stale_after 2026-11-01 has passed at the pinned clock and the concept still presents as stable. Stale means check again, it does not mean false
+- NO REVIEW DATE on concepts/support-hours.md (open): stale_after (absent)
+
+## Auditor findings
+
+- DANGLING_SUPERSEDED_BY on concepts/old-pricing.md (error)
+- STALE_BUT_STABLE on concepts/refund-window.md (warning)
+
+## Actions
+
+- queue written to .recension/queue.md and .recension/queue.json
+- pass state recorded at .recension/pass-state.json
+- log entry recorded in log.md
+
+## Notes
+
+- no previous pass state; this pass establishes the tier baseline
+exit 0
+$ find bundle -type f | sort
+bundle/.recension/pass-state.json
+bundle/.recension/queue.json
+bundle/.recension/queue.md
+bundle/concepts/index.md
+bundle/concepts/old-pricing.md
+bundle/concepts/refund-window.md
+bundle/concepts/support-hours.md
+bundle/index.md
+bundle/log.md
+
+$ cat > bundle/concepts/escalation.md
+$ anchorwatch upkeep --bundle bundle --as-of 2026-11-30T00:00:00Z --apply --format md
+# Upkeep pass run-99da8600a255
+
+As of 2026-11-30T00:00:00Z. Mode apply. Bundle snapshot 32b078291cc6. 4 concepts. Auditor perishables (schema 2).
+
+Queue: 6 items, 2 raised by this pass, 0 closed on evidence.
+
+## Queue
+
+- SUPERSESSION DEFECT on concepts/old-pricing.md (open): rule_id DANGLING_SUPERSEDED_BY, detail superseded_by concepts/pricing.md does not resolve to a concept in the bundle
+- INDEX DRIFT on concepts/index.md (open): expected_links 4, actual_links 3, hand_written_prose false
+- NO REVIEW DATE on concepts/old-pricing.md (open): stale_after (absent)
+- STALE on concepts/refund-window.md (open): rule_id STALE_BUT_STABLE, detail stale_after 2026-11-01 has passed at the pinned clock and the concept still presents as stable. Stale means check again, it does not mean false
+- NO REVIEW DATE on concepts/support-hours.md (open): stale_after (absent)
+- INDEX DRIFT on index.md (open): expected_links 4, actual_links 3, hand_written_prose false
+
+## Auditor findings
+
+- DANGLING_SUPERSEDED_BY on concepts/old-pricing.md (error)
+- STALE_BUT_STABLE on concepts/refund-window.md (warning)
+
+## Actions
+
+- index regenerated: index.md
+- index regenerated: concepts/index.md
+- queue written to .recension/queue.md and .recension/queue.json
+- pass state recorded at .recension/pass-state.json
+- log entry recorded in log.md
+
+## Notes
+
+exit 0
+
+$ anchorwatch upkeep --bundle bundle --as-of 2026-12-01T00:00:00Z --apply --format md
+# Upkeep pass run-53bf92c7dec9
+
+As of 2026-12-01T00:00:00Z. Mode apply. Bundle snapshot 2656b3e8c271. 4 concepts. Auditor perishables (schema 2).
+
+Queue: 4 items, 0 raised by this pass, 2 closed on evidence.
+
+## Queue
+
+- SUPERSESSION DEFECT on concepts/old-pricing.md (open): rule_id DANGLING_SUPERSEDED_BY, detail superseded_by concepts/pricing.md does not resolve to a concept in the bundle
+- NO REVIEW DATE on concepts/old-pricing.md (open): stale_after (absent)
+- STALE on concepts/refund-window.md (open): rule_id STALE_BUT_STABLE, detail stale_after 2026-11-01 has passed at the pinned clock and the concept still presents as stable. Stale means check again, it does not mean false
+- NO REVIEW DATE on concepts/support-hours.md (open): stale_after (absent)
+
+## Auditor findings
+
+- DANGLING_SUPERSEDED_BY on concepts/old-pricing.md (error)
+- STALE_BUT_STABLE on concepts/refund-window.md (warning)
+
+## Actions
+
+- queue written to .recension/queue.md and .recension/queue.json
+- pass state recorded at .recension/pass-state.json
+- log entry recorded in log.md
+
+## Notes
+
+exit 0
+$ cat bundle/log.md
+# Bundle Update Log
+
+## 2026-12-01
+* **Upkeep**: Pass run-53bf92c7dec9 at 2026-12-01T00:00:00Z. Queue holds 4 open items. Auditor perishables reported 2 findings.
+
+## 2026-11-30
+* **Upkeep**: Pass run-99da8600a255 at 2026-11-30T00:00:00Z. Queue holds 6 open items. Auditor perishables reported 2 findings.
+
+## 2026-11-24
+* **Upkeep**: Pass run-36e62ede19ee at 2026-11-24T00:00:00Z. Queue holds 4 open items. Auditor perishables reported 2 findings.

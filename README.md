@@ -4,7 +4,7 @@ anchorwatch is a deterministic upkeep engine for knowledge bundles written in th
 
 ## Run it from a clone
 
-The repository carries a three-concept example bundle in examples/bundle: one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. One dry-run pass over it at a pinned date:
+The repository carries a three-concept example bundle in [examples/bundle](examples/bundle). It holds one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. The commands below run one dry-run pass over it at a pinned date.
 
 ```sh
 git clone https://github.com/david-engelmann/anchorwatch
@@ -13,7 +13,7 @@ cargo build --locked -p anchorwatch-cli
 target/debug/anchorwatch upkeep --bundle examples/bundle --as-of 2026-11-24T00:00:00Z --format md
 ```
 
-Real output. The pass exits 0, queues four items for a human, and writes nothing:
+This is the real output. The pass exits 0, queues four items for a human, and writes nothing.
 
 ```text
 # Upkeep pass run-36e62ede19ee
@@ -43,7 +43,7 @@ Queue: 4 items, 4 raised by this pass, 0 closed on evidence.
 - no previous pass state; this pass establishes the tier baseline
 ```
 
-The same run as a script, with its recorded output, is examples/upkeep-demo.sh and examples/upkeep-demo.out.
+The same run as a script is [examples/upkeep-demo.sh](examples/upkeep-demo.sh), and its recorded output is [examples/upkeep-demo.out](examples/upkeep-demo.out).
 
 ## Scope and boundaries
 
@@ -55,16 +55,19 @@ The same run as a script, with its recorded output, is examples/upkeep-demo.sh a
 | Report supersession defects | Choose what supersedes what, or delete a file |
 | Re-execute declared computations with --attest | Spawn an interpreter unless --attest is named |
 | Compare exported definitions against an exported live schema | Connect to a warehouse or hold a vendor credential |
-| Produce the same report for the same bundle and pinned date | Schedule itself: cron or CI runs it |
+| Produce the same report for the same bundle and pinned date | Schedule itself. Cron or CI runs it |
 
 ## Related repos
 
 - [perishables](https://github.com/david-engelmann/perishables), the trust auditor whose core library anchorwatch consumes through its auditor contract.
+- [leafpile](https://github.com/david-engelmann/leafpile), agent memory kept as an OKF v0.3 bundle of plain Markdown files.
 
 ## Docs
 
-- [docs/README.md](docs/README.md): commands, queue reasons, and where each lives in the source.
-- [examples/](examples/): the example bundle and the dry-run demo with its output.
+- [docs/WHY-ANCHORWATCH.md](docs/WHY-ANCHORWATCH.md), the problem, the mechanism and measured results with the commands that reproduce them.
+- [docs/README.md](docs/README.md), the commands, the queue reasons, and where each lives in the source.
+- [docs/DRIFT.md](docs/DRIFT.md), the drift check's inputs, rules and cadence, with a recorded run.
+- [examples/README.md](examples/README.md), the example bundle, the drift fixtures, and every demo with its output.
 
 ## The upkeep pass
 
