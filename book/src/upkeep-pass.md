@@ -1,5 +1,11 @@
 # The Upkeep Pass & Hard Boundaries
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/upkeep-pipeline-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="media/upkeep-pipeline-light.svg">
+  <img alt="anchorwatch deterministic upkeep pass pipeline" src="media/upkeep-pipeline-dark.svg" width="100%">
+</picture>
+
 Every `anchorwatch upkeep` pass runs in a fixed deterministic order:
 
 1. **Snapshot intake**: sorted traversal of non-hidden Markdown files (skipping symlinks), computing a SHA-256 tree snapshot hash and validating declared `okf_version` (`<= 0.3`).

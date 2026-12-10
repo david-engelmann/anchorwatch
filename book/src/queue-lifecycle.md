@@ -1,5 +1,11 @@
 # The Re-Verification Queue & Schema
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/queue-lifecycle-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="media/queue-lifecycle-light.svg">
+  <img alt="anchorwatch versioned queue lifecycle" src="media/queue-lifecycle-dark.svg" width="100%">
+</picture>
+
 The re-verification queue is the shared coordination surface between `anchorwatch`, human reviewers, and Librarian agents. It lives under `.recension/queue.json` (with a Markdown twin at `.recension/queue.md`) so bundle content validators never confuse state files for concepts.
 
 ## Versioned JSON format (`schema_version = "1"`)

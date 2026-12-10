@@ -26,7 +26,10 @@ fn help_and_version_exit_zero() {
 
     let ver = Command::new(bin()).arg("-V").output().unwrap();
     assert!(ver.status.success());
-    assert!(String::from_utf8_lossy(&ver.stdout).contains("anchorwatch 0.1.0"));
+    assert!(
+        String::from_utf8_lossy(&ver.stdout)
+            .contains(concat!("anchorwatch ", env!("CARGO_PKG_VERSION")))
+    );
 }
 
 #[test]

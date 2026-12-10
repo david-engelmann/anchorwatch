@@ -15,7 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_MEDIA = REPO_ROOT / "docs" / "media"
 DOCS_ASSETS = REPO_ROOT / "docs" / "assets"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 VERSION_TAG = f"v{VERSION}"
 
 THEMES = {
@@ -547,7 +547,7 @@ def build_real_demo_cast(binary: Path, scratch: Path) -> Path:
             emit(ch, 0.018)
         emit("\r\n", 0.14)
 
-    emit("\x1b[2J\x1b[H\x1b[1;36m# anchorwatch v0.1.0 | deterministic OKF v0.3 upkeep & semantic drift gate\x1b[0m\r\n\r\n", 0.1)
+    emit(f"\x1b[2J\x1b[H\x1b[1;36m# anchorwatch {VERSION_TAG} | deterministic OKF v0.3 upkeep & semantic drift gate\x1b[0m\r\n\r\n", 0.1)
 
     type_cmd("anchorwatch --version")
     emit(f"\x1b[1;32m{ver_out}\x1b[0m\r\n\r\n", 0.4)
@@ -569,7 +569,7 @@ def build_real_demo_cast(binary: Path, scratch: Path) -> Path:
     emit("\x1b[1;31m" + "\n".join(drift_lines) + "\x1b[0m\r\n", 1.8)
 
     cast_path = scratch / "demo.cast"
-    header = json.dumps({"version": 2, "width": 122, "height": 26, "title": "anchorwatch v0.1.0"})
+    header = json.dumps({"version": 2, "width": 122, "height": 26, "title": f"anchorwatch {VERSION_TAG}"})
     lines = [header, *(json.dumps(ev) for ev in events)]
     cast_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return cast_path

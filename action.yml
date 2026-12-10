@@ -48,7 +48,7 @@ inputs:
   version:
     description: The anchorwatch-cli version to install. Pinned by default so the gate never drifts silently.
     required: true
-    default: "0.1.0"
+    default: "0.1.1"
 runs:
   using: composite
   steps:

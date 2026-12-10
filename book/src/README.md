@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/anchorwatch-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="media/anchorwatch-lockup-light.svg">
+  <img alt="anchorwatch lockup" src="media/anchorwatch-lockup-dark.svg" width="100%">
+</picture>
+
 # Overview & Why Anchorwatch
 
 A knowledge bundle starts out accurate and then quietly decays. Review dates pass without anyone looking, verification events predate recent edits, supersession pointers go dangling, directory indexes drift out of sync with new files, and semantic-layer metrics point at warehouse columns that were renamed or dropped weeks ago. None of those failures break a Markdown build or a JSON linter.
@@ -15,3 +21,7 @@ A knowledge bundle starts out accurate and then quietly decays. Review dates pas
 ## Interactive WASM Workbench
 
 Try the real Rust upkeep engine, time-travel `--as-of` decay, multi-pass index auto-healing, and semantic drift checks directly in your browser at [playground/](playground/).
+
+## Live terminal walkthrough
+
+![anchorwatch CLI walkthrough](media/demo.gif)
