@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: david-engelmann/anchorwatch@v0.1.0
+      - uses: david-engelmann/anchorwatch@v0.1.1
         with:
           command: upkeep
           bundle: .

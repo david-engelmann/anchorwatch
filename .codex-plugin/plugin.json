@@ -1,6 +1,6 @@
 {
   "name": "anchorwatch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Deterministic upkeep engine for OKF v0.3 knowledge bundles, versioned re-verification queues, cross-ecosystem semantic layer drift checks, and profile-based migrators.",
   "author": {
     "name": "david-engelmann",

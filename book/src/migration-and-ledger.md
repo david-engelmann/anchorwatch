@@ -1,5 +1,11 @@
 # OKF Migration & The Loss Ledger
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/drift-and-migration-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="media/drift-and-migration-light.svg">
+  <img alt="anchorwatch semantic drift and profile migration" src="media/drift-and-migration-dark.svg" width="100%">
+</picture>
+
 `anchorwatch migrate` converts existing knowledge trees into OKF v0.3 bundles accompanied by `LOSS-LEDGER.md`, `loss-ledger.json`, and `.recension/state.json`.
 
 ## Five profiles

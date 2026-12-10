@@ -9,7 +9,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.100"
 
 [workspace.dependencies]
-anchorwatch-core = { path = "crates/anchorwatch-core", version = "0.1.0" }
+anchorwatch-core = { path = "crates/anchorwatch-core", version = "0.1.1" }
 
 [profile.release]
 debug = false

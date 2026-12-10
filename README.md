@@ -1,32 +1,32 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/anchorwatch-lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/media/anchorwatch-lockup-light.svg">
-  <img alt="anchorwatch v0.1.0 lockup" src="docs/media/anchorwatch-lockup-dark.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/anchorwatch-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/anchorwatch-lockup-light.svg">
+  <img alt="anchorwatch v0.1.1 lockup" src="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/anchorwatch-lockup-dark.svg" width="100%">
 </picture>
 
 # anchorwatch
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
-  <img alt="anchorwatch v0.1.0 overview" src="docs/assets/hero-dark.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/assets/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/assets/hero-light.svg">
+  <img alt="anchorwatch v0.1.1 overview" src="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/assets/hero-dark.svg" width="100%">
 </picture>
 
 `anchorwatch` is a deterministic upkeep engine for knowledge bundles written in the Open Knowledge Format, OKF v0.3. A bundle that nobody maintains quietly goes stale: review dates pass, verification lapses, one document replaces another without the replacement being recorded, indexes drift, and semantic-layer metrics point at dropped warehouse columns. `anchorwatch` runs the scheduled pass that catches every defect, tracks items in a versioned queue with stable identifiers, and writes down exactly what it did.
 
-[![CI](https://github.com/david-engelmann/anchorwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/anchorwatch/actions/workflows/ci.yml) [![Crates.io](https://img.shields.io/crates/v/anchorwatch-cli.svg)](https://crates.io/crates/anchorwatch-cli) [![Docs.rs](https://docs.rs/anchorwatch-core/badge.svg)](https://docs.rs/anchorwatch-core) [![Handbook](https://img.shields.io/badge/handbook-mdBook-22d3ee.svg)](https://david-engelmann.github.io/anchorwatch/) [![WASM Workbench](https://img.shields.io/badge/workbench-WASM-f59e0b.svg)](https://david-engelmann.github.io/anchorwatch/playground/) [![Release v0.1.0](https://img.shields.io/github/v/release/david-engelmann/anchorwatch)](https://github.com/david-engelmann/anchorwatch/releases/tag/v0.1.0) [![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](Cargo.toml) [![License MIT/Apache-2.0](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
+[![CI](https://github.com/david-engelmann/anchorwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/anchorwatch/actions/workflows/ci.yml) [![Crates.io](https://img.shields.io/crates/v/anchorwatch-cli.svg)](https://crates.io/crates/anchorwatch-cli) [![Docs.rs](https://docs.rs/anchorwatch-core/badge.svg)](https://docs.rs/anchorwatch-core) [![Handbook](https://img.shields.io/badge/handbook-mdBook-22d3ee.svg)](https://david-engelmann.github.io/anchorwatch/) [![WASM Workbench](https://img.shields.io/badge/workbench-WASM-f59e0b.svg)](https://david-engelmann.github.io/anchorwatch/playground/) [![Release v0.1.1](https://img.shields.io/github/v/release/david-engelmann/anchorwatch)](https://github.com/david-engelmann/anchorwatch/releases/tag/v0.1.1) [![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://github.com/david-engelmann/anchorwatch/blob/main/Cargo.toml) [![License MIT/Apache-2.0](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](https://github.com/david-engelmann/anchorwatch/blob/main/LICENSE)
 
 [Run it](#run-it-from-a-clone) | [Install](#install) | [WASM Workbench](https://david-engelmann.github.io/anchorwatch/playground/) | [Exit Codes](#output-and-exit-code-contract) | [Architecture](#architecture) | [Use in CI](#use-in-ci) | [MCP & Plugins](#mcp-server-and-ai-client-plugins) | [Docs](#docs)
 
 ## Live terminal walkthrough and browser WASM Workbench
 
-![anchorwatch CLI walkthrough recording](docs/media/demo.gif)
+![anchorwatch CLI walkthrough recording](https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/demo.gif)
 
 Try the real Rust upkeep pass, time-travel `--as-of` tier decay, multi-pass index auto-healing, type-stripping guard, and semantic drift detection directly in your browser with zero server calls on the [Zero-Server WASM Upkeep & Drift Workbench](https://david-engelmann.github.io/anchorwatch/playground/).
 
 ## Run it from a clone
 
-The repository carries a three-concept example bundle in [examples/bundle/](examples/bundle/): one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. Run one dry-run pass at a pinned date:
+The repository carries a three-concept example bundle in [examples/bundle/](https://github.com/david-engelmann/anchorwatch/tree/main/examples/bundle): one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. Run one dry-run pass at a pinned date:
 
 ```sh
 git clone https://github.com/david-engelmann/anchorwatch
@@ -65,7 +65,7 @@ Queue: 4 items, 4 raised by this pass, 0 closed on evidence.
 - no previous pass state; this pass establishes the tier baseline
 ```
 
-Runnable demo scripts and verbatim recorded transcripts live in [examples/](examples/): [examples/upkeep-demo.sh](examples/upkeep-demo.sh) ([.out](examples/upkeep-demo.out)), [examples/upkeep-apply.sh](examples/upkeep-apply.sh) ([.out](examples/upkeep-apply.out)), and [examples/drift-demo.sh](examples/drift-demo.sh) ([.out](examples/drift-demo.out)).
+Runnable demo scripts and verbatim recorded transcripts live in [examples/](https://github.com/david-engelmann/anchorwatch/tree/main/examples): [examples/upkeep-demo.sh](https://github.com/david-engelmann/anchorwatch/blob/main/examples/upkeep-demo.sh) ([.out](https://github.com/david-engelmann/anchorwatch/blob/main/examples/upkeep-demo.out)), [examples/upkeep-apply.sh](https://github.com/david-engelmann/anchorwatch/blob/main/examples/upkeep-apply.sh) ([.out](https://github.com/david-engelmann/anchorwatch/blob/main/examples/upkeep-apply.out)), and [examples/drift-demo.sh](https://github.com/david-engelmann/anchorwatch/blob/main/examples/drift-demo.sh) ([.out](https://github.com/david-engelmann/anchorwatch/blob/main/examples/drift-demo.out)).
 
 ## Install
 
@@ -73,7 +73,7 @@ Install prebuilt binaries (`Linux x86_64/aarch64`, `macOS aarch64/x86_64`, `Wind
 
 ```sh
 # Prebuilt binary (POSIX, SHA256SUMS-verified)
-curl -fsSL https://raw.githubusercontent.com/david-engelmann/anchorwatch/v0.1.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/anchorwatch/v0.1.1/install.sh | sh
 
 # Cargo / cargo-binstall / Homebrew
 cargo install anchorwatch-cli --locked
@@ -84,7 +84,7 @@ brew install --formula packaging/homebrew/anchorwatch.rb
 Windows PowerShell (`x86_64-pc-windows-msvc`):
 
 ```powershell
-irm https://raw.githubusercontent.com/david-engelmann/anchorwatch/v0.1.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/david-engelmann/anchorwatch/v0.1.1/install.ps1 | iex
 ```
 
 Generate shell completions (`bash`, `zsh`, `fish`, or `powershell`):
@@ -120,21 +120,21 @@ All subcommands emit deterministic `json` by default (`--format md` for Markdown
 ## Architecture
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/upkeep-pipeline-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/media/upkeep-pipeline-light.svg">
-  <img alt="anchorwatch deterministic upkeep pass pipeline" src="docs/media/upkeep-pipeline-dark.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/upkeep-pipeline-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/upkeep-pipeline-light.svg">
+  <img alt="anchorwatch deterministic upkeep pass pipeline" src="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/upkeep-pipeline-dark.svg" width="100%">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/queue-lifecycle-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/media/queue-lifecycle-light.svg">
-  <img alt="anchorwatch versioned queue lifecycle" src="docs/media/queue-lifecycle-dark.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/queue-lifecycle-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/queue-lifecycle-light.svg">
+  <img alt="anchorwatch versioned queue lifecycle" src="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/queue-lifecycle-dark.svg" width="100%">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/drift-and-migration-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/media/drift-and-migration-light.svg">
-  <img alt="anchorwatch semantic drift and profile migration" src="docs/media/drift-and-migration-dark.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/drift-and-migration-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/drift-and-migration-light.svg">
+  <img alt="anchorwatch semantic drift and profile migration" src="https://raw.githubusercontent.com/david-engelmann/anchorwatch/main/docs/media/drift-and-migration-dark.svg" width="100%">
 </picture>
 
 ## Measured throughput
@@ -155,7 +155,7 @@ Measured locally with `cargo run --release --locked -p anchorwatch-core --exampl
 
 `anchorwatch upkeep` walks a bundle at a pinned `--as-of` instant, consumes trust checks from [`perishables`](https://github.com/david-engelmann/perishables), audits declared supersessions, checks provenance hashes and claim registries, flags concepts missing `stale_after`, regenerates prose-free indexes, restores stripped `type` keys from `.recension/state.json`, and writes a newest-first `log.md` entry in `--apply` mode.
 
-Every actionable item lands in `.recension/queue.json` and `.recension/queue.md` under `schema_version: "1"` ([docs/schemas/queue.schema.json](docs/schemas/queue.schema.json)), carrying a stable `id` (`qi-<12 hex>`), `concept`, `concept_id`, `source_path`, `source_hash`, `reason`, `state`, `priority`, `first_raised`, `last_confirmed`, and `evidence`. Items preserve reviewer-set `claimed`/`waived` states and close only when a subsequent pass observes the condition is gone (dropping closed items from the active queue on the next pass). Inspect the queue at any time with:
+Every actionable item lands in `.recension/queue.json` and `.recension/queue.md` under `schema_version: "1"` ([docs/schemas/queue.schema.json](https://github.com/david-engelmann/anchorwatch/blob/main/docs/schemas/queue.schema.json)), carrying a stable `id` (`qi-<12 hex>`), `concept`, `concept_id`, `source_path`, `source_hash`, `reason`, `state`, `priority`, `first_raised`, `last_confirmed`, and `evidence`. Items preserve reviewer-set `claimed`/`waived` states and close only when a subsequent pass observes the condition is gone (dropping closed items from the active queue on the next pass). Inspect the queue at any time with:
 
 ```sh
 anchorwatch queue --bundle ./bundle --format json
@@ -163,7 +163,7 @@ anchorwatch queue --bundle ./bundle --format json
 
 ### The drift check
 
-`anchorwatch drift` compares exported semantic layer definitions against an exported live warehouse schema without network connections or vendor credentials. Definitions are routed by content across six shapes: **dbt semantic manifests**, **Apache Ossie** (JSON/YAML), **Snowflake semantic views**, **Databricks metric views**, **Databricks Genie spaces**, and **Neo4j Ontology Graph Specification** documents. Findings emit `AW-DRF-01` (dropped relation/column), `AW-DRF-02` (unique rename candidate), and `AW-DRF-03` (declared vs live type family mismatch). See [docs/DRIFT.md](docs/DRIFT.md).
+`anchorwatch drift` compares exported semantic layer definitions against an exported live warehouse schema without network connections or vendor credentials. Definitions are routed by content across six shapes: **dbt semantic manifests**, **Apache Ossie** (JSON/YAML), **Snowflake semantic views**, **Databricks metric views**, **Databricks Genie spaces**, and **Neo4j Ontology Graph Specification** documents. Findings emit `AW-DRF-01` (dropped relation/column), `AW-DRF-02` (unique rename candidate), and `AW-DRF-03` (declared vs live type family mismatch). See [docs/DRIFT.md](https://github.com/david-engelmann/anchorwatch/blob/main/docs/DRIFT.md).
 
 ### The migrator (5 profiles + honesty gate)
 
@@ -182,7 +182,7 @@ Five profiles ship in the binary:
 Adopt the pinned composite GitHub Action with SARIF 2.1.0 Code Scanning upload or GitHub workflow annotations (`--fail-on error`):
 
 ```yaml
-- uses: david-engelmann/anchorwatch@v0.1.0
+- uses: david-engelmann/anchorwatch@v0.1.1
   with:
     command: upkeep
     bundle: .
@@ -219,8 +219,8 @@ Repository plugin manifests ship for Claude Code (`.claude-plugin/`), Codex (`.c
 ## Docs
 
 - [Operator Handbook (mdBook)](https://david-engelmann.github.io/anchorwatch/): 12-chapter guide, WASM Workbench, and Rustdoc API reference.
-- [docs/README.md](docs/README.md): commands, queue reasons, schema links, and source map.
-- [docs/WHY-ANCHORWATCH.md](docs/WHY-ANCHORWATCH.md): problem statement, measured results, and reproduction commands.
-- [docs/DRIFT.md](docs/DRIFT.md): semantic-layer drift guide and fixtures.
-- [docs/schemas/queue.schema.json](docs/schemas/queue.schema.json): JSON Schema (draft 2020-12) for the versioned queue.
-- [examples/](examples/): example bundles, drift snapshots, and recorded shell demos.
+- [docs/README.md](https://github.com/david-engelmann/anchorwatch/blob/main/docs/README.md): commands, queue reasons, schema links, and source map.
+- [docs/WHY-ANCHORWATCH.md](https://github.com/david-engelmann/anchorwatch/blob/main/docs/WHY-ANCHORWATCH.md): problem statement, measured results, and reproduction commands.
+- [docs/DRIFT.md](https://github.com/david-engelmann/anchorwatch/blob/main/docs/DRIFT.md): semantic-layer drift guide and fixtures.
+- [docs/schemas/queue.schema.json](https://github.com/david-engelmann/anchorwatch/blob/main/docs/schemas/queue.schema.json): JSON Schema (draft 2020-12) for the versioned queue.
+- [examples/](https://github.com/david-engelmann/anchorwatch/tree/main/examples): example bundles, drift snapshots, and recorded shell demos.

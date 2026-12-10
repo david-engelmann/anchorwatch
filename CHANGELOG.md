@@ -4,6 +4,13 @@ All notable changes to `anchorwatch` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-10
+
+### Changed
+- Added full `LICENSE-MIT` and `LICENSE-APACHE` license texts alongside the dual-license notice.
+- Switched README media (`<picture>`, SVG diagrams, `demo.gif`) and repository file links to absolute GitHub URLs so `crates.io` renders all images cleanly.
+- Embedded brand lockup, terminal walkthrough `demo.gif`, and architecture diagrams directly into the 12-chapter `mdBook` operator handbook (`book/`).
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
