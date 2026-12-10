@@ -1,0 +1,28 @@
+name: Bug report
+description: Report an upkeep, drift, queue, or migrator defect.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Anchorwatch version
+      description: Output of `anchorwatch --version`
+      placeholder: "anchorwatch 0.1.0 (contract 0.1.0)"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and flags
+      description: Exact command executed
+      placeholder: "anchorwatch upkeep --bundle ./bundle --as-of 2026-11-24T00:00:00Z --format json"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual vs expected behavior
+      description: Paste the deterministic JSON report and exit code, plus what you expected.
+    validations:
+      required: true

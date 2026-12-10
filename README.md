@@ -1,10 +1,32 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/anchorwatch-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/anchorwatch-lockup-light.svg">
+  <img alt="anchorwatch v0.1.0 lockup" src="docs/media/anchorwatch-lockup-dark.svg" width="100%">
+</picture>
+
 # anchorwatch
 
-anchorwatch is a deterministic upkeep engine for knowledge bundles written in the Open Knowledge Format, OKF v0.3. A bundle that nobody maintains quietly goes stale. Facts pass their review dates, verification lapses, one document replaces another without the replacement being recorded, and the index drifts away from the files it lists. anchorwatch runs the scheduled pass that catches all of that and writes down what it did.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
+  <img alt="anchorwatch v0.1.0 overview" src="docs/assets/hero-dark.svg" width="100%">
+</picture>
+
+`anchorwatch` is a deterministic upkeep engine for knowledge bundles written in the Open Knowledge Format, OKF v0.3. A bundle that nobody maintains quietly goes stale: review dates pass, verification lapses, one document replaces another without the replacement being recorded, indexes drift, and semantic-layer metrics point at dropped warehouse columns. `anchorwatch` runs the scheduled pass that catches every defect, tracks items in a versioned queue with stable identifiers, and writes down exactly what it did.
+
+[![CI](https://github.com/david-engelmann/anchorwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/anchorwatch/actions/workflows/ci.yml) [![Crates.io](https://img.shields.io/crates/v/anchorwatch-cli.svg)](https://crates.io/crates/anchorwatch-cli) [![Docs.rs](https://docs.rs/anchorwatch-core/badge.svg)](https://docs.rs/anchorwatch-core) [![Handbook](https://img.shields.io/badge/handbook-mdBook-22d3ee.svg)](https://david-engelmann.github.io/anchorwatch/) [![WASM Workbench](https://img.shields.io/badge/workbench-WASM-f59e0b.svg)](https://david-engelmann.github.io/anchorwatch/playground/) [![Release v0.1.0](https://img.shields.io/github/v/release/david-engelmann/anchorwatch)](https://github.com/david-engelmann/anchorwatch/releases/tag/v0.1.0) [![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](Cargo.toml) [![License MIT/Apache-2.0](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
+
+[Run it](#run-it-from-a-clone) | [Install](#install) | [WASM Workbench](https://david-engelmann.github.io/anchorwatch/playground/) | [Exit Codes](#output-and-exit-code-contract) | [Architecture](#architecture) | [Use in CI](#use-in-ci) | [MCP & Plugins](#mcp-server-and-ai-client-plugins) | [Docs](#docs)
+
+## Live terminal walkthrough and browser WASM Workbench
+
+![anchorwatch CLI walkthrough recording](docs/media/demo.gif)
+
+Try the real Rust upkeep pass, time-travel `--as-of` tier decay, multi-pass index auto-healing, type-stripping guard, and semantic drift detection directly in your browser with zero server calls on the [Zero-Server WASM Upkeep & Drift Workbench](https://david-engelmann.github.io/anchorwatch/playground/).
 
 ## Run it from a clone
 
-The repository carries a three-concept example bundle in [examples/bundle](examples/bundle). It holds one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. The commands below run one dry-run pass over it at a pinned date.
+The repository carries a three-concept example bundle in [examples/bundle/](examples/bundle/): one concept past its review date, one with no review date, and one deprecated concept whose replacement does not exist. Run one dry-run pass at a pinned date:
 
 ```sh
 git clone https://github.com/david-engelmann/anchorwatch
@@ -13,7 +35,7 @@ cargo build --locked -p anchorwatch-cli
 target/debug/anchorwatch upkeep --bundle examples/bundle --as-of 2026-11-24T00:00:00Z --format md
 ```
 
-This is the real output. The pass exits 0, queues four items for a human, and writes nothing.
+Real output. The pass exits `0`, queues four items for a reviewer (person or agent), and writes nothing:
 
 ```text
 # Upkeep pass run-36e62ede19ee
@@ -43,71 +65,162 @@ Queue: 4 items, 4 raised by this pass, 0 closed on evidence.
 - no previous pass state; this pass establishes the tier baseline
 ```
 
-The same run as a script is [examples/upkeep-demo.sh](examples/upkeep-demo.sh), and its recorded output is [examples/upkeep-demo.out](examples/upkeep-demo.out).
+Runnable demo scripts and verbatim recorded transcripts live in [examples/](examples/): [examples/upkeep-demo.sh](examples/upkeep-demo.sh) ([.out](examples/upkeep-demo.out)), [examples/upkeep-apply.sh](examples/upkeep-apply.sh) ([.out](examples/upkeep-apply.out)), and [examples/drift-demo.sh](examples/drift-demo.sh) ([.out](examples/drift-demo.out)).
+
+## Install
+
+Install prebuilt binaries (`Linux x86_64/aarch64`, `macOS aarch64/x86_64`, `Windows x86_64`) verified against `SHA256SUMS.txt`, or install via Cargo, `cargo-binstall`, or Homebrew:
+
+```sh
+# Prebuilt binary (POSIX, SHA256SUMS-verified)
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/anchorwatch/v0.1.0/install.sh | sh
+
+# Cargo / cargo-binstall / Homebrew
+cargo install anchorwatch-cli --locked
+cargo binstall anchorwatch-cli
+brew install --formula packaging/homebrew/anchorwatch.rb
+```
+
+Windows PowerShell (`x86_64-pc-windows-msvc`):
+
+```powershell
+irm https://raw.githubusercontent.com/david-engelmann/anchorwatch/v0.1.0/install.ps1 | iex
+```
+
+Generate shell completions (`bash`, `zsh`, `fish`, or `powershell`):
+
+```sh
+anchorwatch completions zsh > ~/.zfunc/_anchorwatch
+```
+
+## Output and exit code contract
+
+All subcommands emit deterministic `json` by default (`--format md` for Markdown; `--format sarif` and `--format github` on `upkeep` and `drift`), so CI steps and Librarian agents can gate directly on stdout and exit status:
+
+| Command | `0` | `1` | `2` |
+| --- | --- | --- | --- |
+| `upkeep` | Pass completed (and `--fail-on` threshold not breached) | `--fail-on error\|warning\|any` threshold breached | Bad flags, unreadable bundle, malformed clock, or `UNSUPPORTED_OKF_VERSION` |
+| `drift` | Check completed (and `--fail-on` threshold not breached) | `--fail-on error\|warning\|any` threshold breached | Bad flags, unreadable/unparseable snapshot, or malformed clock |
+| `migrate` | Bundle written and ledger passed honesty & load-bearing gates | Honesty gate (all-`Mapped`) or load-bearing `Lost` gate failed | Bad flags, overlapping/non-empty output, reconciliation gap, or `UNSUPPORTED_OKF_VERSION` |
+| `queue` | Versioned queue JSON (`schema_version = "1"`) or Markdown printed | Unused | Missing/unreadable target path or malformed queue JSON |
 
 ## Scope and boundaries
 
 | anchorwatch does | anchorwatch does not |
 | --- | --- |
-| Queue stale, lapsed, unreviewed and defective concepts with a reason and evidence | Edit the meaning of a document |
+| Queue stale, lapsed, unreviewed, and defective concepts with stable `qi-*` IDs and evidence | Edit the meaning of a document |
 | Regenerate indexes whose link sets drifted | Touch an index that carries hand-written prose |
-| Restore a stripped `type` key from the migrator's manifest | Stamp a verification event or invent a review date |
-| Report supersession defects | Choose what supersedes what, or delete a file |
-| Re-execute declared computations with --attest | Spawn an interpreter unless --attest is named |
+| Restore a stripped `type` key from `.recension/state.json` | Stamp a verification event or invent a review date |
+| Report supersession defects and registry drift | Choose what supersedes what, or delete a file |
+| Re-execute declared computations only when `--attest` is passed | Spawn an interpreter by default or in `mcp` / `wasm32` |
 | Compare exported definitions against an exported live schema | Connect to a warehouse or hold a vendor credential |
-| Produce the same report for the same bundle and pinned date | Schedule itself. Cron or CI runs it |
+| Fail closed (`UNSUPPORTED_OKF_VERSION`) on `okf_version > 0.3` | Silently parse or migrate an unknown future OKF version |
+| Produce byte-identical reports for the same bundle and `--as-of` | Schedule itself: cron or CI runs it |
 
-## Related repos
+## Architecture
 
-- [perishables](https://github.com/david-engelmann/perishables), the trust auditor whose core library anchorwatch consumes through its auditor contract.
-- [leafpile](https://github.com/david-engelmann/leafpile), agent memory kept as an OKF v0.3 bundle of plain Markdown files.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/upkeep-pipeline-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/upkeep-pipeline-light.svg">
+  <img alt="anchorwatch deterministic upkeep pass pipeline" src="docs/media/upkeep-pipeline-dark.svg" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/queue-lifecycle-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/queue-lifecycle-light.svg">
+  <img alt="anchorwatch versioned queue lifecycle" src="docs/media/queue-lifecycle-dark.svg" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/drift-and-migration-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/drift-and-migration-light.svg">
+  <img alt="anchorwatch semantic drift and profile migration" src="docs/media/drift-and-migration-dark.svg" width="100%">
+</picture>
+
+## Measured throughput
+
+Measured locally with `cargo run --release --locked -p anchorwatch-core --example bench` on Apple Silicon (`v0.1.0`). Release binary size (`target/release/anchorwatch`): `1.75 MiB` (`1,834,480` bytes), with zero third-party crates beyond `perishables` (`0.3.0`).
+
+| Operation | Latency per op | Throughput |
+| --- | --- | --- |
+| `drift::dbt_audit` (in-memory) | `5,819 ns/op` | `171,844 ops/s` |
+| `drift::snowflake_yaml_parse_and_audit` | `8,402 ns/op` | `119,013 ops/s` |
+| `bundle::snapshot_hash` (3 concepts) | `11,992 ns/op` | `83,386 ops/s` |
+| `upkeep::run_pass` (`examples/bundle`) | `970,905 ns/op` | `1,030 ops/s` |
+| `migrate::okf_native` (`examples/bundle`) | `11,889,221 ns/op` | `84 ops/s` |
+
+## Commands and capabilities
+
+### The upkeep pass & versioned queue
+
+`anchorwatch upkeep` walks a bundle at a pinned `--as-of` instant, consumes trust checks from [`perishables`](https://github.com/david-engelmann/perishables), audits declared supersessions, checks provenance hashes and claim registries, flags concepts missing `stale_after`, regenerates prose-free indexes, restores stripped `type` keys from `.recension/state.json`, and writes a newest-first `log.md` entry in `--apply` mode.
+
+Every actionable item lands in `.recension/queue.json` and `.recension/queue.md` under `schema_version: "1"` ([docs/schemas/queue.schema.json](docs/schemas/queue.schema.json)), carrying a stable `id` (`qi-<12 hex>`), `concept`, `concept_id`, `source_path`, `source_hash`, `reason`, `state`, `priority`, `first_raised`, `last_confirmed`, and `evidence`. Items preserve reviewer-set `claimed`/`waived` states and close only when a subsequent pass observes the condition is gone (dropping closed items from the active queue on the next pass). Inspect the queue at any time with:
+
+```sh
+anchorwatch queue --bundle ./bundle --format json
+```
+
+### The drift check
+
+`anchorwatch drift` compares exported semantic layer definitions against an exported live warehouse schema without network connections or vendor credentials. Definitions are routed by content across six shapes: **dbt semantic manifests**, **Apache Ossie** (JSON/YAML), **Snowflake semantic views**, **Databricks metric views**, **Databricks Genie spaces**, and **Neo4j Ontology Graph Specification** documents. Findings emit `AW-DRF-01` (dropped relation/column), `AW-DRF-02` (unique rename candidate), and `AW-DRF-03` (declared vs live type family mismatch). See [docs/DRIFT.md](docs/DRIFT.md).
+
+### The migrator (5 profiles + honesty gate)
+
+`anchorwatch migrate` converts an existing knowledge tree into an OKF v0.3 bundle accompanied by `LOSS-LEDGER.md`, `loss-ledger.json`, and `.recension/state.json`. Every construct found is reconciled against the ledger; runs claiming zero loss (`honesty_gate_failed`) or recording load-bearing loss fail visibly with exit `1`. Bundles declaring `okf_version > 0.3` fail closed with `UNSUPPORTED_OKF_VERSION` (exit `2`).
+
+Five profiles ship in the binary:
+
+- `notion`: converts Notion API JSON exports (pages, blocks, database rows), keeping page/block IDs as `sources` entries + `[^b-...]` footnote citations and mapping `Owner`, `Last checked`, and `Status` to OKF `owner`, `verified[]`, and `status`.
+- `linear-docs`: converts Linear Documents JSON exports with `[^doc-...]` provenance citations, `owner`/`lastChecked`/`status` mapping, and `x-linear-*` extension preservation.
+- `repo-docs`: walks repository Markdown trees, recording SHA-256 `sources` provenance (`[^src]`), mapping `owner`/`last_checked`/`status`/`title`, and preserving custom frontmatter under `x-repo-*`.
+- `claude-memory`: converts agent-runtime memory trees (people/group pages, `MEMORY.md`, dated daily logs split by section).
+- `okf-native`: converts existing OKF v0.1/v0.2/v0.3 bundles, rewriting root-relative v0.1/v0.2 path values to leading-slash v0.3 targets.
+
+## Use in CI
+
+Adopt the pinned composite GitHub Action with SARIF 2.1.0 Code Scanning upload or GitHub workflow annotations (`--fail-on error`):
+
+```yaml
+- uses: david-engelmann/anchorwatch@v0.1.0
+  with:
+    command: upkeep
+    bundle: .
+    format: sarif
+    fail-on: error
+    sarif-file: anchorwatch.sarif
+```
+
+Or run `anchorwatch` directly in any CI step:
+
+```sh
+anchorwatch upkeep --bundle ./bundle --as-of 2026-11-24T00:00:00Z --format github --fail-on error
+```
+
+## MCP server and AI client plugins
+
+`anchorwatch mcp` starts a zero-dependency newline-delimited JSON-RPC 2.0 stdio MCP server exposing 5 strictly read-only tools (`readOnlyHint: true`, `openWorldHint: false`): `upkeep_dry_run`, `check_drift`, `inspect_bundle`, `inspect_queue`, and `explain_reason`.
+
+```sh
+anchorwatch mcp-config claude-code
+anchorwatch mcp-config codex
+anchorwatch mcp-config cursor
+anchorwatch mcp-config gemini
+```
+
+Repository plugin manifests ship for Claude Code (`.claude-plugin/`), Codex (`.codex-plugin/`), Cursor (`.cursor-plugin/`), Gemini CLI (`gemini-extension.json`), and Agent Skills (`skills/anchorwatch/SKILL.md`), audited in CI by the Hashgraph Online AI Plugin Scanner (`100/100`).
+
+## Related knowledge cluster repos
+
+- [perishables](https://github.com/david-engelmann/perishables): point-in-time OKF v0.3 trust auditor and 7-ecosystem semantic-layer grader consumed through `perishables-core`.
+- [almanac-ai](https://github.com/david-engelmann/almanac-ai): three-way drift gate for Agentic Resource Discovery (ARD) catalogs.
+- [onrecord](https://github.com/david-engelmann/onrecord): append-only, hash-chained claim ledger and tamper detector.
 
 ## Docs
 
-- [docs/WHY-ANCHORWATCH.md](docs/WHY-ANCHORWATCH.md), the problem, the mechanism and measured results with the commands that reproduce them.
-- [docs/README.md](docs/README.md), the commands, the queue reasons, and where each lives in the source.
-- [docs/DRIFT.md](docs/DRIFT.md), the drift check's inputs, rules and cadence, with a recorded run.
-- [examples/README.md](examples/README.md), the example bundle, the drift fixtures, and every demo with its output.
-
-## The upkeep pass
-
-An upkeep pass walks a bundle and performs the maintenance the OKF spec leaves to the bundle owner. It recomputes which concepts have passed their `stale_after` review date, working from the trust auditor's freshness findings. It checks the currency of each concept's verification against the auditor and queues anything lapsed for re-verification. It audits the supersessions the bundle declares for defects such as cycles, missing targets, and current documents pointing at deprecated ones. It checks declared provenance for sources that no longer resolve and for content that has drifted from its recorded hash. It regenerates bundle indexes whose link sets have drifted, leaving any index that carries hand-written prose untouched. And when a concept's type key has been stripped, it restores the key from the migrator's manifest and logs the repair, the one frontmatter change the engine is allowed to make on its own.
-
-Everything the pass decides a human should look at lands in a re-verification queue, a Markdown file with a JSON twin kept in the bundle's own state directory, with a reason for every item and the evidence behind it. Items keep the date they were first raised across passes, keep any state a human has set on them, and close only when a later pass observes that the condition is gone.
-
-The pass is deterministic. Run it twice over the same bundle with the same pinned date and the report is byte identical, so it can run unattended from cron or CI and its output can be diffed and reviewed like any other change. A dry run writes nothing. Apply mode writes the queue, the pass state, the regenerated indexes, any type restoration, and a dated entry in the bundle log, newest first as the spec requires.
-
-The engine has hard limits it never crosses on its own. It never edits the meaning of a document, never stamps a verification event, never invents a review date, never chooses what supersedes what, and never deletes a file. Anything needing judgement becomes a queue item for a human or an agent to decide.
-
-## The drift check
-
-anchorwatch also checks semantic layer definitions against the live warehouse schema they describe, the upkeep half of a cross-ecosystem grading programme. Definitions drift from the warehouse quietly. A column a metric depends on is renamed or dropped, a declared type stops matching the live one, and nothing notices until a dashboard breaks. The check compares an exported definition against an exported live schema and queues every divergence as a drift item, with a rename proposal where exactly one plausible rename exists.
-
-The engine never connects to a warehouse and never holds a vendor credential. Both sides are exported files. Definitions are read in the shapes the vendors export, dbt and Ossie semantic manifests, Snowflake semantic view definitions, Databricks metric views, Genie space exports, and Neo4j Ontology Graph Specification documents, routed by the document's own contents rather than its file name. The live side is one documented JSON shape listing relations and their columns.
-
-## How it is used
-
-```text
-anchorwatch upkeep --bundle ./bundle --as-of 2026-11-24T00:00:00Z
-anchorwatch upkeep --bundle ./bundle --as-of 2026-11-24T00:00:00Z --apply
-anchorwatch upkeep --bundle ./bundle --as-of 2026-11-24T00:00:00Z --attest
-anchorwatch drift --definitions ./manifest.json --live ./live-schema.json --state ./drift-state --as-of 2026-11-24T00:00:00Z --apply
-anchorwatch migrate --profile claude-memory --source ./memory-tree --out ./bundle --as-of 2026-11-24T00:00:00Z
-```
-
-The upkeep command runs one pass over a bundle. Without --apply it reports and writes nothing. With --attest it also re-executes the bundle's declared computations through the auditor's executor and queues any claimed result that does not recompute; attestation is off by default, because a scheduled pass should not spawn an interpreter unattended. The drift command runs one comparison and keeps its own queue and state in the directory named by --state. The migrate command converts one tree with the named profile and prints its run report, listing the construct classes found against the ledger entries written. All three commands print a JSON report by default and a Markdown report with --format md. Scheduling is left to the owner, through cron, a CI schedule, or any other runner, because the engine itself is a single run that ends.
-
-## The migrator
-
-The programme's other half is a migrator that converts an existing knowledge tree into an OKF v0.3 bundle. Conversion is driven by a source profile, and every construct the profile finds is accounted for in a loss ledger that ships with the bundle in Markdown and JSON forms. Each entry names the construct, how often it occurred, what happened to it, and whether losing it was load-bearing. A run that cannot account for every construct it found fails before it writes anything. A ledger claiming nothing was lost fails the run's honesty gate, and a load-bearing construct recorded as lost fails it too, visibly, in the report and in the command's exit status.
-
-Two profiles ship with the tool. The claude-memory profile converts an agent runtime memory tree, with people and groups mapped or preserved as extension keys and the curated memory file and the dated daily logs split into one concept per section at their own headings. The okf-native profile converts a bundle that is already OKF, at any declared version, carrying concepts, assets, log history, and bundle metadata across, and rewriting the path values whose meaning changed between 0.2 and 0.3 so they name the same targets under the new reading.
-
-## Building
-
-```text
-cargo build --release
-cargo test
-```
-
-The workspace holds two crates. anchorwatch-core carries the engine, the auditor contract, the drift check, and the migrator. anchorwatch-cli carries the command line entry point. The core's one dependency is the perishables core library, the trust auditor whose checks the engine consumes through the contract, pinned to a verified revision of its repository.
+- [Operator Handbook (mdBook)](https://david-engelmann.github.io/anchorwatch/): 12-chapter guide, WASM Workbench, and Rustdoc API reference.
+- [docs/README.md](docs/README.md): commands, queue reasons, schema links, and source map.
+- [docs/WHY-ANCHORWATCH.md](docs/WHY-ANCHORWATCH.md): problem statement, measured results, and reproduction commands.
+- [docs/DRIFT.md](docs/DRIFT.md): semantic-layer drift guide and fixtures.
+- [docs/schemas/queue.schema.json](docs/schemas/queue.schema.json): JSON Schema (draft 2020-12) for the versioned queue.
+- [examples/](examples/): example bundles, drift snapshots, and recorded shell demos.

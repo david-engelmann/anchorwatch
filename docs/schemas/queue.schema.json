@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://david-engelmann.github.io/anchorwatch/schemas/queue.schema.json",
+  "title": "anchorwatch Queue",
+  "description": "Machine-readable re-verification and drift queue produced by anchorwatch.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "as_of",
+    "items"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Schema version of the queue JSON document."
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Deterministic identifier of the pass that wrote or refreshed this queue."
+    },
+    "as_of": {
+      "type": "string",
+      "description": "Pinned RFC 3339 timestamp at which the queue was evaluated."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/QueueItem"
+      }
+    }
+  },
+  "$defs": {
+    "QueueItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "concept",
+        "concept_id",
+        "source_path",
+        "source_hash",
+        "reason",
+        "state",
+        "priority",
+        "first_raised",
+        "last_confirmed",
+        "evidence"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^qi-[0-9a-f]{12}$",
+          "description": "Stable item identifier derived deterministically from concept and reason."
+        },
+        "concept": {
+          "type": "string",
+          "description": "Bundle-relative path (or semantic artifact identifier) the item targets."
+        },
+        "concept_id": {
+          "type": "string",
+          "description": "Normalized concept identifier without a trailing .md suffix."
+        },
+        "source_path": {
+          "type": "string",
+          "description": "Source file path associated with the queued item."
+        },
+        "source_hash": {
+          "type": "string",
+          "description": "Lowercase hex SHA-256 digest of the source bytes at evaluation time, or empty if absent."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "STALE",
+            "LAPSED VERIFICATION",
+            "TIER DROP",
+            "MALFORMED VERIFICATION",
+            "ATTESTATION DEFECT",
+            "SUPERSESSION DEFECT",
+            "PROVENANCE GAP",
+            "NO REVIEW DATE",
+            "TYPE MISSING",
+            "INDEX DRIFT",
+            "DEFINITION DRIFT",
+            "REGISTRY DRIFT"
+          ],
+          "description": "Fixed vocabulary reason code explaining why the item is queued."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "claimed",
+            "done",
+            "waived"
+          ],
+          "description": "Lifecycle state maintained by the engine and reviewer (person or agent)."
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Deterministic work order priority (0 is worked first)."
+        },
+        "first_raised": {
+          "type": "string",
+          "description": "Run identifier that first raised this item."
+        },
+        "last_confirmed": {
+          "type": "string",
+          "description": "Run identifier that most recently observed this condition."
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Key-value evidence pairs supporting the queued condition."
+        }
+      }
+    }
+  }
+}

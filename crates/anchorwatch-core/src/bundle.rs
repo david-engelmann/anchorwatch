@@ -13,6 +13,43 @@ use crate::frontmatter::{Frontmatter, parse_document};
 use crate::json::parse;
 use crate::sha256::sha256_hex;
 
+/// Maximum OKF specification minor version under major `0` supported by this build.
+pub const MAX_SUPPORTED_OKF_VERSION: &str = "0.3";
+
+/// Validates a declared `okf_version` string against the supported OKF 0.1-0.3 series.
+///
+/// Newer or malformed versions fail closed with a named `UNSUPPORTED_OKF_VERSION` error
+/// so an older engine never silently misreads or migrates a newer format.
+pub fn validate_okf_version(raw: &str) -> Result<(u32, u32), String> {
+    let trimmed = raw.trim();
+    let mut parts = trimmed.split('.');
+    let major = parts.next().and_then(|p| {
+        if p.is_empty() {
+            None
+        } else {
+            p.parse::<u32>().ok()
+        }
+    });
+    let minor = parts.next().and_then(|p| {
+        if p.is_empty() {
+            None
+        } else {
+            p.parse::<u32>().ok()
+        }
+    });
+    let patch_ok = match parts.next() {
+        None => true,
+        Some(p) => !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()),
+    };
+    let no_extra = parts.next().is_none();
+    match (major, minor, patch_ok, no_extra) {
+        (Some(0), Some(m @ 1..=3), true, true) => Ok((0, m)),
+        _ => Err(format!(
+            "UNSUPPORTED_OKF_VERSION: bundle declares okf_version '{trimmed}', maximum supported is {MAX_SUPPORTED_OKF_VERSION}"
+        )),
+    }
+}
+
 /// One Markdown file in the bundle, with the frontmatter the engine reads.
 #[derive(Debug, Clone)]
 pub struct ConceptFile {
@@ -67,6 +104,39 @@ impl Bundle {
             root: root.to_path_buf(),
             files,
         })
+    }
+
+    /// Builds a deterministic bundle inventory strictly from in-memory `(relpath, bytes)` entries,
+    /// skipping hidden paths and non-Markdown files. Suitable for `wasm32` and zero-disk tests.
+    pub fn from_virtual_files(entries: &[(&str, &[u8])]) -> Bundle {
+        let mut by_path: BTreeMap<String, &[u8]> = BTreeMap::new();
+        for (raw, bytes) in entries {
+            let norm = raw.replace('\\', "/");
+            let clean = norm.trim_start_matches("./").trim_start_matches('/');
+            if clean.is_empty() || clean.split('/').any(|seg| seg.starts_with('.')) {
+                continue;
+            }
+            if clean.ends_with(".md") {
+                by_path.insert(clean.to_string(), *bytes);
+            }
+        }
+        let files = by_path
+            .into_iter()
+            .map(|(relpath, bytes)| {
+                let text = String::from_utf8_lossy(bytes);
+                let (frontmatter, has_frontmatter) = parse_document(&text);
+                ConceptFile {
+                    relpath,
+                    hash: sha256_hex(bytes),
+                    has_frontmatter,
+                    frontmatter,
+                }
+            })
+            .collect();
+        Bundle {
+            root: PathBuf::new(),
+            files,
+        }
     }
 
     /// The concepts in the bundle, in path order.
@@ -153,11 +223,13 @@ impl StateManifest {
         let Ok(text) = std::fs::read_to_string(path) else {
             return StateManifest::default();
         };
+        Self::from_json(&text)
+    }
+
+    /// Parses a state manifest JSON payload in memory.
+    pub fn from_json(text: &str) -> StateManifest {
         let mut concepts = BTreeMap::new();
-        // The manifest is a flat object with a nested "concepts" map
-        // of path to type, read through the engine's one JSON parser
-        // like every other artefact the engine consumes.
-        if let Some(root) = parse(&text)
+        if let Some(root) = parse(text)
             && let Some(entries) = root.get("concepts").and_then(|v| v.as_obj())
         {
             for (key, value) in entries {

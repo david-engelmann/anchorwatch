@@ -21,12 +21,14 @@ use std::path::Path;
 
 use crate::CONTRACT_VERSION;
 use crate::auditor::{Auditor, AuditorReport, Finding, Severity, Tier};
-use crate::bundle::{Bundle, StateManifest};
+use crate::bundle::{Bundle, StateManifest, validate_okf_version};
 use crate::json::{Json, Parsed, parse};
+use crate::perishables::PerishablesAuditor;
 use crate::queue::{
     ATTESTATION_DEFECT, INDEX_DRIFT, LAPSED_VERIFICATION, MALFORMED_VERIFICATION, NO_REVIEW_DATE,
-    PROVENANCE_GAP, QueueItem, QueueState, REGISTRY_DRIFT, STALE, SUPERSESSION_DEFECT, TIER_DROP,
-    TYPE_MISSING, evidence_json, sort_queue, write_durably,
+    PROVENANCE_GAP, QUEUE_SCHEMA_VERSION, QueueItem, QueueState, REGISTRY_DRIFT, STALE,
+    SUPERSESSION_DEFECT, TIER_DROP, TYPE_MISSING, queue_item_json, render_queue_json, sort_queue,
+    write_durably,
 };
 use crate::sha256::sha256_hex;
 use crate::time::parse_timestamp;
@@ -127,6 +129,10 @@ impl PassReport {
             ("notes", Json::strings(&self.notes)),
             ("provenance", Json::Arr(provenance)),
             ("queue", Json::Arr(queue)),
+            (
+                "queue_schema_version",
+                Json::Str(QUEUE_SCHEMA_VERSION.to_string()),
+            ),
             ("raised", Json::Int(self.raised as i64)),
             ("run_id", Json::Str(self.run_id.clone())),
         ])
@@ -212,16 +218,20 @@ fn finding_json(finding: &Finding) -> Json {
     ])
 }
 
-fn queue_item_json(item: &QueueItem) -> Json {
-    Json::obj(vec![
-        ("concept", Json::Str(item.concept.clone())),
-        ("evidence", evidence_json(&item.evidence)),
-        ("first_raised", Json::Str(item.first_raised.clone())),
-        ("last_confirmed", Json::Str(item.last_confirmed.clone())),
-        ("priority", Json::Int(item.priority as i64)),
-        ("reason", Json::Str(item.reason.clone())),
-        ("state", Json::Str(item.state.as_str().to_string())),
-    ])
+fn populate_source_metadata(item: &mut QueueItem, bundle: &Bundle, root: &Path) {
+    if let Some(file) = bundle.file(&item.concept) {
+        item.source_path = file.relpath.clone();
+        item.source_hash = file.hash.clone();
+        return;
+    }
+    if let Some((_, reg)) = item.evidence.iter().find(|(k, _)| k == "registry") {
+        item.source_path = reg.clone();
+        if let Ok(bytes) = std::fs::read(root.join(reg)) {
+            item.source_hash = sha256_hex(&bytes);
+        }
+        return;
+    }
+    item.source_path = item.concept.clone();
 }
 
 /// Runs one upkeep pass over the bundle at `root`.
@@ -245,6 +255,472 @@ fn finding_item(finding: &Finding, reason: &str, run_id: &str) -> QueueItem {
 /// queue, the pass state, regenerated indexes, any type
 /// restoration and the log entry.
 /// Fails when `as_of` does not parse or the bundle cannot be loaded.
+/// Outcome of an in-memory upkeep pass (`run_pass_in_memory`),
+/// carrying the deterministic report plus any files written in apply mode.
+#[derive(Debug, Clone)]
+pub struct VirtualPassOutcome {
+    /// The pass report, byte-identical to a disk pass over the same tree.
+    pub report: PassReport,
+    /// Relative paths to full updated file contents produced in apply mode.
+    pub updated_files: BTreeMap<String, String>,
+}
+
+/// Runs one upkeep pass strictly in memory over `(relpath, bytes)` entries,
+/// without touching the filesystem. Suitable for `wasm32` and zero-disk tests.
+pub fn run_pass_in_memory(
+    entries: &[(&str, &[u8])],
+    as_of: &str,
+    auditor: &PerishablesAuditor,
+    mode: Mode,
+) -> Result<VirtualPassOutcome, String> {
+    parse_timestamp(as_of).ok_or_else(|| format!("as-of instant does not parse: {as_of}"))?;
+    let mut entry_map: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for (raw, bytes) in entries {
+        let norm = raw.replace('\\', "/");
+        let clean = norm.trim_start_matches("./").trim_start_matches('/');
+        if !clean.is_empty() {
+            entry_map.insert(clean.to_string(), bytes.to_vec());
+        }
+    }
+    let read_text = |rel: &str| -> Option<String> {
+        entry_map
+            .get(rel)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .map(str::to_string)
+    };
+    let bundle = Bundle::from_virtual_files(entries);
+    if let Some(index) = bundle.file("index.md")
+        && let Some(ver) = &index.frontmatter.okf_version
+    {
+        validate_okf_version(ver)?;
+    }
+    let snapshot_hash = bundle.snapshot_hash();
+    let run_id = format!(
+        "run-{}",
+        &sha256_hex(format!("{snapshot_hash}|{as_of}|{}", auditor.name()).as_bytes())[..12]
+    );
+    let mut notes = Vec::new();
+    let mut actions = Vec::new();
+    let auditor_report = auditor.audit_entries(entries, as_of);
+
+    for (call, covered) in &auditor_report.coverage {
+        if !covered {
+            notes.push(format!(
+                "auditor call not covered by the {} auditor: {call}",
+                auditor_report.auditor
+            ));
+        }
+    }
+    for concept in bundle.concepts() {
+        if concept.frontmatter.block_unclosed {
+            notes.push(format!(
+                "the frontmatter block of {} never closes; its fields were read as written",
+                concept.relpath
+            ));
+        }
+    }
+
+    let prev_state = read_text(".recension/pass-state.json")
+        .map(|s| load_pass_state_str(&s))
+        .unwrap_or_default();
+    let prev_queue = read_text(".recension/queue.json")
+        .or_else(|| read_text("upkeep/queue.json"))
+        .map(|s| load_previous_queue_str(&s))
+        .unwrap_or_default();
+    if prev_state.is_empty() {
+        notes.push("no previous pass state; this pass establishes the tier baseline".to_string());
+    }
+
+    let manifest = read_text(".recension/state.json")
+        .map(|s| StateManifest::from_json(&s))
+        .unwrap_or_default();
+
+    let json_files: Vec<(String, String)> = entry_map
+        .iter()
+        .filter(|(k, _)| k.ends_with(".json"))
+        .filter_map(|(k, v)| {
+            std::str::from_utf8(v)
+                .ok()
+                .map(|s| (k.clone(), s.to_string()))
+        })
+        .collect();
+    let (registry_search, near_misses) = find_claim_registry_in(&json_files);
+    let drift = index_drift_with_reader(&bundle, &read_text);
+
+    let mut items = build_queue_items(
+        &bundle,
+        &auditor_report,
+        &prev_state,
+        &manifest,
+        &registry_search,
+        &near_misses,
+        &drift,
+        &run_id,
+        &mut notes,
+    );
+    for item in &mut items {
+        if let Some(file) = bundle.file(&item.concept) {
+            item.source_path = file.relpath.clone();
+            item.source_hash = file.hash.clone();
+        } else if let Some((_, reg)) = item.evidence.iter().find(|(k, _)| k == "registry") {
+            item.source_path = reg.clone();
+            if let Some(bytes) = entry_map.get(reg) {
+                item.source_hash = sha256_hex(bytes);
+            }
+        } else {
+            item.source_path = item.concept.clone();
+        }
+    }
+
+    let (mut queue, raised, closed) = merge_queue(items, prev_queue, &run_id);
+    sort_queue(&mut queue);
+
+    let mut updated_files = BTreeMap::new();
+    if mode == Mode::Apply {
+        for item in &queue {
+            if item.reason != TYPE_MISSING || item.state != QueueState::Open {
+                continue;
+            }
+            let Some(recorded) = item
+                .evidence
+                .iter()
+                .find(|(k, _)| k == "recorded_type")
+                .map(|(_, v)| v.clone())
+            else {
+                continue;
+            };
+            let Some(file) = bundle.file(&item.concept) else {
+                continue;
+            };
+            if !file.has_frontmatter {
+                continue;
+            }
+            if let Some(text) = read_text(&item.concept)
+                && let Some(repaired) = restore_type_line(&text, &recorded)
+            {
+                updated_files.insert(item.concept.clone(), repaired);
+                actions.push(format!(
+                    "type restored from the manifest: {} ({recorded})",
+                    item.concept
+                ));
+            }
+        }
+        for (index_rel, expected, _, has_prose) in &drift {
+            if *expected == 0 {
+                actions.push(format!(
+                    "index left untouched, its directory holds no concepts: {index_rel}"
+                ));
+                continue;
+            }
+            if *has_prose {
+                actions.push(format!(
+                    "index left untouched, hand-written prose present: {index_rel}"
+                ));
+                continue;
+            }
+            let dir = parent_dir(index_rel);
+            let content = regenerate_index_with_reader(&bundle, &dir, &read_text);
+            if read_text(index_rel).as_deref() != Some(content.as_str()) {
+                updated_files.insert(index_rel.clone(), content);
+                actions.push(format!("index regenerated: {index_rel}"));
+            }
+        }
+        let queue_json = render_queue_json(as_of, &run_id, &queue);
+        let queue_md = render_queue_markdown(as_of, &run_id, &queue);
+        updated_files.insert(".recension/queue.json".to_string(), queue_json);
+        updated_files.insert(".recension/queue.md".to_string(), queue_md);
+        actions.push("queue written to .recension/queue.md and .recension/queue.json".to_string());
+        let state = render_pass_state_json(as_of, &run_id, &bundle, &auditor_report);
+        updated_files.insert(".recension/pass-state.json".to_string(), state);
+        actions.push("pass state recorded at .recension/pass-state.json".to_string());
+        let date = &as_of[..10.min(as_of.len())];
+        let log = read_text("log.md").unwrap_or_else(|| "# Bundle Update Log\n".to_string());
+        let open = queue.iter().filter(|i| i.state == QueueState::Open).count();
+        let entry = format!(
+            "* **Upkeep**: Pass {run_id} at {as_of}. Queue holds {open} open items. Auditor {} reported {} findings.",
+            auditor_report.auditor,
+            auditor_report.findings.len()
+        );
+        updated_files.insert("log.md".to_string(), insert_log_entry(&log, date, &entry));
+        actions.push("log entry recorded in log.md".to_string());
+    } else {
+        actions.push("dry-run: no files written".to_string());
+    }
+
+    Ok(VirtualPassOutcome {
+        report: PassReport {
+            run_id,
+            as_of: as_of.to_string(),
+            mode,
+            snapshot_hash,
+            concept_count: bundle.concepts().count(),
+            auditor_report,
+            queue,
+            raised,
+            closed,
+            actions,
+            notes,
+        },
+        updated_files,
+    })
+}
+
+fn render_queue_markdown(as_of: &str, run_id: &str, queue: &[QueueItem]) -> String {
+    let mut queue_md = format!("# Re-verification queue\n\nPass {run_id}, as of {as_of}.\n");
+    for item in queue {
+        let evidence: Vec<String> = item
+            .evidence
+            .iter()
+            .map(|(k, v)| format!("{k} {v}"))
+            .collect();
+        queue_md.push_str(&format!(
+            "\n- {} on {} ({}): {}",
+            item.reason,
+            item.concept,
+            item.state.as_str(),
+            evidence.join(", ")
+        ));
+    }
+    queue_md.push('\n');
+    queue_md
+}
+
+fn render_pass_state_json(
+    as_of: &str,
+    run_id: &str,
+    bundle: &Bundle,
+    auditor_report: &AuditorReport,
+) -> String {
+    let tiers: BTreeMap<String, Json> = auditor_report
+        .currency
+        .iter()
+        .map(|entry| {
+            (
+                entry.concept.clone(),
+                Json::Str(entry.tier.as_str().to_string()),
+            )
+        })
+        .collect();
+    let counts: BTreeMap<String, Json> = auditor_report
+        .currency
+        .iter()
+        .map(|entry| {
+            (
+                entry.concept.clone(),
+                Json::Str(entry.current_events.to_string()),
+            )
+        })
+        .collect();
+    Json::obj(vec![
+        ("as_of", Json::Str(as_of.to_string())),
+        ("current_events", Json::Obj(counts)),
+        ("run_id", Json::Str(run_id.to_string())),
+        ("snapshot", Json::Str(bundle.snapshot_hash())),
+        ("tiers", Json::Obj(tiers)),
+    ])
+    .render()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_queue_items(
+    bundle: &Bundle,
+    auditor_report: &AuditorReport,
+    prev_state: &BTreeMap<String, PrevTier>,
+    manifest: &StateManifest,
+    registry_search: &RegistrySearch,
+    near_misses: &[String],
+    drift: &[Drift],
+    run_id: &str,
+    notes: &mut Vec<String>,
+) -> Vec<QueueItem> {
+    let mut items: Vec<QueueItem> = Vec::new();
+    let currency_by_concept: BTreeMap<&str, &crate::auditor::CurrencyEntry> = auditor_report
+        .currency
+        .iter()
+        .map(|entry| (entry.concept.as_str(), entry))
+        .collect();
+
+    for finding in &auditor_report.findings {
+        if finding.rule_id == "STALE_BUT_STABLE" || finding.rule_id == "UNPARSEABLE_STALE_AFTER" {
+            let mut item = finding_item(finding, STALE, run_id);
+            if finding.rule_id == "UNPARSEABLE_STALE_AFTER" {
+                item.evidence
+                    .push(("malformed".to_string(), "true".to_string()));
+            }
+            items.push(item);
+        }
+        if finding.rule_id == "MALFORMED_VERIFICATION" {
+            items.push(finding_item(finding, MALFORMED_VERIFICATION, run_id));
+        }
+        if matches!(
+            finding.rule_id.as_str(),
+            "ATTESTED_RESULT_MISMATCH" | "UNATTESTED_CLAIM"
+        ) {
+            items.push(finding_item(finding, ATTESTATION_DEFECT, run_id));
+        }
+        if matches!(
+            finding.rule_id.as_str(),
+            "UNRESOLVED_CITATION" | "MISSING_SOURCE" | "SOURCE_DRIFT"
+        ) {
+            items.push(finding_item(finding, PROVENANCE_GAP, run_id));
+        }
+        if matches!(
+            finding.rule_id.as_str(),
+            "DANGLING_SUPERSEDED_BY" | "SUPERSESSION_CYCLE" | "SUPERSEDED_WITHOUT_DEPRECATED"
+        ) {
+            items.push(finding_item(finding, SUPERSESSION_DEFECT, run_id));
+        }
+    }
+    for concept in bundle.concepts() {
+        let fm = &concept.frontmatter;
+        if fm.stale_after.is_none() {
+            items.push(QueueItem::new(
+                concept.relpath.clone(),
+                NO_REVIEW_DATE,
+                vec![("stale_after".to_string(), "(absent)".to_string())],
+                run_id,
+            ));
+        }
+        if let Some(entry) = currency_by_concept.get(concept.relpath.as_str())
+            && let Some(prev) = prev_state.get(&concept.relpath)
+            && let Some(prev_tier) = Tier::from_name(&prev.tier)
+        {
+            if entry.tier < prev_tier {
+                let mut item = QueueItem::new(
+                    concept.relpath.clone(),
+                    TIER_DROP,
+                    vec![
+                        ("tier_before".to_string(), prev.tier.clone()),
+                        ("tier_after".to_string(), entry.tier.as_str().to_string()),
+                    ],
+                    run_id,
+                );
+                if prev_tier == Tier::HumanReviewed {
+                    item.priority = 0;
+                }
+                items.push(item);
+            }
+            if prev.current_events > 0 && entry.current_events == 0 {
+                items.push(QueueItem::new(
+                    concept.relpath.clone(),
+                    LAPSED_VERIFICATION,
+                    vec![
+                        (
+                            "current_events_before".to_string(),
+                            prev.current_events.to_string(),
+                        ),
+                        ("current_events".to_string(), "0".to_string()),
+                    ],
+                    run_id,
+                ));
+            }
+        }
+    }
+    if auditor_report
+        .coverage
+        .iter()
+        .any(|(call, covered)| call == "freshness" && !covered)
+    {
+        notes.push(
+            "the auditor freshness call is uncovered; no STALE items were derived this pass"
+                .to_string(),
+        );
+    }
+    for (relpath, recorded_type) in &manifest.concepts {
+        match bundle.file(relpath) {
+            Some(file) => {
+                if !file.is_concept() {
+                    items.push(QueueItem::new(
+                        relpath.clone(),
+                        TYPE_MISSING,
+                        vec![("recorded_type".to_string(), recorded_type.clone())],
+                        run_id,
+                    ));
+                }
+            }
+            None => notes.push(format!(
+                "manifest concept absent from the tree, reported rather than guessed: {relpath}"
+            )),
+        }
+    }
+    for relpath in near_misses {
+        notes.push(format!(
+            "a file carries a claims array whose entries do not all fit the registry entry shape, and was not checked as a registry: {relpath}"
+        ));
+    }
+    match registry_search {
+        RegistrySearch::Found { relpath, claims } => {
+            notes.push(format!(
+                "claim registry checked: {relpath} ({} claims)",
+                claims.len()
+            ));
+            let ids: BTreeSet<&str> = claims.iter().map(|c| c.id.as_str()).collect();
+            let mut problems: BTreeMap<String, (Vec<(String, String)>, bool)> = BTreeMap::new();
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for claim in claims {
+                if !seen.insert(claim.id.as_str()) {
+                    let entry = problems
+                        .entry(claim.id.clone())
+                        .or_insert_with(|| (Vec::new(), false));
+                    entry
+                        .0
+                        .push(("kind".to_string(), "duplicate_id".to_string()));
+                }
+                if bundle.file(&claim.concept).is_none() {
+                    let entry = problems
+                        .entry(claim.id.clone())
+                        .or_insert_with(|| (Vec::new(), false));
+                    entry
+                        .0
+                        .push(("kind".to_string(), "dangling_concept".to_string()));
+                    entry.0.push(("concept".to_string(), claim.concept.clone()));
+                    entry.1 = true;
+                }
+                for target in &claim.supersedes {
+                    if !ids.contains(target.as_str()) {
+                        let entry = problems
+                            .entry(claim.id.clone())
+                            .or_insert_with(|| (Vec::new(), false));
+                        entry
+                            .0
+                            .push(("kind".to_string(), "dangling_edge".to_string()));
+                        entry.0.push(("supersedes".to_string(), target.clone()));
+                    }
+                }
+            }
+            for (id, (mut evidence, defect)) in problems {
+                let mut full = vec![("registry".to_string(), relpath.clone())];
+                full.append(&mut evidence);
+                let mut item = QueueItem::new(id, REGISTRY_DRIFT, full, run_id);
+                if defect {
+                    item.priority = 1;
+                }
+                items.push(item);
+            }
+        }
+        RegistrySearch::Ambiguous(candidates) => {
+            notes.push(format!(
+                "multiple claim registry candidates found, none checked: {}",
+                candidates.join(", ")
+            ));
+        }
+        RegistrySearch::Absent => {}
+    }
+    for (index_relpath, expected, actual, has_prose) in drift {
+        items.push(QueueItem::new(
+            index_relpath.clone(),
+            INDEX_DRIFT,
+            vec![
+                ("expected_links".to_string(), expected.to_string()),
+                ("actual_links".to_string(), actual.to_string()),
+                ("hand_written_prose".to_string(), has_prose.to_string()),
+            ],
+            run_id,
+        ));
+    }
+    items
+}
+
 pub fn run_pass(
     root: &Path,
     as_of: &str,
@@ -253,6 +729,11 @@ pub fn run_pass(
 ) -> Result<PassReport, String> {
     parse_timestamp(as_of).ok_or_else(|| format!("as-of instant does not parse: {as_of}"))?;
     let bundle = Bundle::load(root)?;
+    if let Some(index) = bundle.file("index.md")
+        && let Some(ver) = &index.frontmatter.okf_version
+    {
+        validate_okf_version(ver)?;
+    }
     let snapshot_hash = bundle.snapshot_hash();
     let run_id = format!(
         "run-{}",
@@ -507,9 +988,12 @@ pub fn run_pass(
     }
 
     // Step 7, queue maintenance against the previous queue. An item
-    // keeps its first run and its human-set state while its
+    // keeps its first run and its reviewer-set state while its
     // condition holds. An item whose condition no longer holds
     // closes on that observed evidence, never by assertion.
+    for item in &mut items {
+        populate_source_metadata(item, &bundle, root);
+    }
     let (queue, raised, closed) = merge_queue(items, prev_queue, &run_id);
     let mut queue = queue;
     sort_queue(&mut queue);
@@ -560,7 +1044,11 @@ fn load_pass_state(root: &Path) -> BTreeMap<String, PrevTier> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return BTreeMap::new();
     };
-    let Some(parsed) = parse(&text) else {
+    load_pass_state_str(&text)
+}
+
+fn load_pass_state_str(text: &str) -> BTreeMap<String, PrevTier> {
+    let Some(parsed) = parse(text) else {
         return BTreeMap::new();
     };
     let tiers = parsed.get("tiers").and_then(|v| v.as_obj());
@@ -626,13 +1114,22 @@ fn find_claim_registry(root: &Path) -> (RegistrySearch, Vec<String>) {
     let mut json_files = Vec::new();
     collect_json_files(root, root, &mut json_files);
     json_files.sort();
+    let pairs: Vec<(String, String)> = json_files
+        .into_iter()
+        .filter_map(|rel| {
+            std::fs::read_to_string(root.join(&rel))
+                .ok()
+                .map(|text| (rel, text))
+        })
+        .collect();
+    find_claim_registry_in(&pairs)
+}
+
+fn find_claim_registry_in(json_files: &[(String, String)]) -> (RegistrySearch, Vec<String>) {
     let mut found = Vec::new();
     let mut near_misses = Vec::new();
-    for relpath in json_files {
-        let Ok(text) = std::fs::read_to_string(root.join(&relpath)) else {
-            continue;
-        };
-        let Some(Parsed::Obj(top)) = parse(&text) else {
+    for (relpath, text) in json_files {
+        let Some(Parsed::Obj(top)) = parse(text) else {
             continue;
         };
         let Some(Parsed::Arr(entries)) = top.get("claims") else {
@@ -681,9 +1178,9 @@ fn find_claim_registry(root: &Path) -> (RegistrySearch, Vec<String>) {
             });
         }
         if shape_holds {
-            found.push((relpath, claims));
+            found.push((relpath.clone(), claims));
         } else {
-            near_misses.push(relpath);
+            near_misses.push(relpath.clone());
         }
     }
     let search = match found.len() {
@@ -736,7 +1233,11 @@ fn load_previous_queue(root: &Path) -> Vec<QueueItem> {
     let Ok(text) = text else {
         return Vec::new();
     };
-    let Some(parsed) = parse(&text) else {
+    load_previous_queue_str(&text)
+}
+
+fn load_previous_queue_str(text: &str) -> Vec<QueueItem> {
+    let Some(parsed) = parse(text) else {
         return Vec::new();
     };
     let Some(entries) = parsed.get("items").and_then(|v| v.as_arr()) else {
@@ -816,6 +1317,15 @@ pub(crate) fn merge_queue(
 type Drift = (String, usize, usize, bool);
 
 fn index_drift(bundle: &Bundle) -> Vec<Drift> {
+    index_drift_with_reader(bundle, |rel| {
+        std::fs::read_to_string(bundle.root.join(rel)).ok()
+    })
+}
+
+fn index_drift_with_reader<F>(bundle: &Bundle, mut read_text: F) -> Vec<Drift>
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let mut drift = Vec::new();
     let mut dirs: BTreeSet<String> = BTreeSet::new();
     dirs.insert(String::new());
@@ -848,23 +1358,21 @@ fn index_drift(bundle: &Bundle) -> Vec<Drift> {
         if expected.is_empty() && bundle.file(&index_rel).is_none() {
             continue;
         }
-        let actual: BTreeSet<String> = match bundle.file(&index_rel) {
-            Some(file) => {
-                let text =
-                    std::fs::read_to_string(bundle.root.join(&file.relpath)).unwrap_or_default();
-                extract_links(&text)
-            }
-            None => BTreeSet::new(),
+        let existing_text = bundle
+            .file(&index_rel)
+            .and_then(|file| read_text(&file.relpath))
+            .unwrap_or_default();
+        let actual: BTreeSet<String> = if bundle.file(&index_rel).is_some() {
+            extract_links(&existing_text)
+        } else {
+            BTreeSet::new()
         };
         if expected != actual {
-            let has_prose = bundle
-                .file(&index_rel)
-                .map(|file| {
-                    let text = std::fs::read_to_string(bundle.root.join(&file.relpath))
-                        .unwrap_or_default();
-                    index_has_prose(&text)
-                })
-                .unwrap_or(false);
+            let has_prose = if bundle.file(&index_rel).is_some() {
+                index_has_prose(&existing_text)
+            } else {
+                false
+            };
             drift.push((index_rel, expected.len(), actual.len(), has_prose));
         }
     }
@@ -946,6 +1454,15 @@ fn frontmatter_block(text: &str) -> Option<&str> {
 /// frontmatter, in the same shape the migrator writes. The bundle
 /// root's existing frontmatter is preserved exactly.
 fn regenerate_index(bundle: &Bundle, dir: &str) -> String {
+    regenerate_index_with_reader(bundle, dir, |rel| {
+        std::fs::read_to_string(bundle.root.join(rel)).ok()
+    })
+}
+
+fn regenerate_index_with_reader<F>(bundle: &Bundle, dir: &str, mut read_text: F) -> String
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let title_of = |c: &crate::bundle::ConceptFile| {
         c.frontmatter
             .title
@@ -955,7 +1472,7 @@ fn regenerate_index(bundle: &Bundle, dir: &str) -> String {
     if dir.is_empty() {
         let mut out = String::new();
         if let Some(existing) = bundle.file("index.md") {
-            if let Ok(text) = std::fs::read_to_string(bundle.root.join("index.md"))
+            if let Some(text) = read_text("index.md")
                 && let Some(block) = frontmatter_block(&text)
             {
                 out.push_str(block);
@@ -1130,15 +1647,7 @@ fn apply_writes(
     let upkeep_dir = root.join(".recension");
     std::fs::create_dir_all(&upkeep_dir)
         .map_err(|e| format!("cannot create state directory: {e}"))?;
-    let queue_json = Json::obj(vec![
-        ("as_of", Json::Str(as_of.to_string())),
-        (
-            "items",
-            Json::Arr(queue.iter().map(queue_item_json).collect()),
-        ),
-        ("run_id", Json::Str(run_id.to_string())),
-    ])
-    .render();
+    let queue_json = render_queue_json(as_of, run_id, queue);
     write_durably(&upkeep_dir.join("queue.json"), &queue_json)
         .map_err(|e| format!("cannot write queue.json: {e}"))?;
     let mut queue_md = format!("# Re-verification queue\n\nPass {run_id}, as of {as_of}.\n");

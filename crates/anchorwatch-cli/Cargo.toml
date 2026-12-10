@@ -5,6 +5,20 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 description = "Command line interface for anchorwatch, the deterministic upkeep engine for OKF v0.3 knowledge bundles"
+homepage = "https://david-engelmann.github.io/anchorwatch/"
+documentation = "https://docs.rs/anchorwatch-cli"
+repository = "https://github.com/david-engelmann/anchorwatch"
+readme = "../../README.md"
+keywords = ["okf", "knowledge", "drift", "semantic-layer", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/anchorwatch-v{ version }-{ target }.{ archive-format }"
+pkg-fmt = "tgz"
+bin-dir = "anchorwatch-v{ version }-{ target }/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [[bin]]
 name = "anchorwatch"

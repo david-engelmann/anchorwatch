@@ -1,19 +1,39 @@
 //! The re-verification queue.
 //!
-//! The queue is the pass's main human-facing output. It lives in the
-//! bundle as a Markdown file with a JSON twin under the bundle's
-//! `.recension` directory, the engine's own state home, where
-//! bundle validators and the concept inventory do not read. Items
-//! carry a reason from a fixed
-//! vocabulary, the evidence values behind the item, the runs that
-//! first raised and last confirmed it, and a state. The engine moves
-//! an item to done only on observed evidence; a human or agent moves
-//! it to waived, with the waiver recorded in the queue file itself.
+//! The queue is the pass's main output for a reviewer (person or
+//! agent). It lives in the bundle as a Markdown file with a
+//! versioned JSON twin under the bundle's `.recension` directory,
+//! the engine's own state home, where bundle validators and the
+//! concept inventory do not read. Items carry a stable identifier,
+//! a reason from a fixed vocabulary, the concept id, source path
+//! and content hash, the evidence values behind the item, the runs
+//! that first raised and last confirmed it, and a state. The engine
+//! moves an item to done only on observed evidence (dropping it on
+//! the next pass); a reviewer (person or agent) moves it to waived,
+//! with the waiver recorded in the queue file itself.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::json::Json;
+use crate::json::{Json, Parsed, parse};
+use crate::sha256::sha256_hex;
+
+/// The schema version emitted on standalone queue JSON files and reports.
+pub const QUEUE_SCHEMA_VERSION: &str = "1";
+
+/// Computes a deterministic, stable item identifier from `(concept, reason)`
+/// so a reviewer or Librarian agent can track one condition across passes.
+pub fn stable_item_id(concept: &str, reason: &str) -> String {
+    format!(
+        "qi-{}",
+        &sha256_hex(format!("{concept}|{reason}").as_bytes())[..12]
+    )
+}
+
+/// Normalizes a concept path to its bundle-relative concept identifier without `.md`.
+pub fn normalize_concept_id(concept: &str) -> String {
+    concept.strip_suffix(".md").unwrap_or(concept).to_string()
+}
 
 /// Writes one of the engine's own state files durably: the
 /// content lands in a sibling temporary first and is renamed
@@ -140,8 +160,16 @@ impl QueueState {
 /// One re-verification queue item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueueItem {
-    /// The concept the item is about, as a bundle-relative path.
+    /// Stable identifier derived deterministically from `(concept, reason)`.
+    pub id: String,
+    /// The concept (or artifact) the item is about, as a bundle-relative path.
     pub concept: String,
+    /// Normalized concept identifier without the trailing `.md` suffix.
+    pub concept_id: String,
+    /// Source file path associated with the queued item.
+    pub source_path: String,
+    /// Hex SHA-256 hash of the source file bytes when known.
+    pub source_hash: String,
     /// A reason code from the fixed vocabulary above.
     pub reason: String,
     /// Evidence values from the bundle, as name and value pairs.
@@ -165,8 +193,14 @@ impl QueueItem {
         evidence: Vec<(String, String)>,
         run_id: &str,
     ) -> QueueItem {
+        let id = stable_item_id(&concept, reason);
+        let concept_id = normalize_concept_id(&concept);
         QueueItem {
+            id,
             concept,
+            concept_id,
+            source_path: String::new(),
+            source_hash: String::new(),
             reason: reason.to_string(),
             evidence,
             first_raised: run_id.to_string(),
@@ -175,6 +209,169 @@ impl QueueItem {
             priority: 2,
         }
     }
+}
+
+/// Renders one queue item in the canonical JSON shape.
+pub fn queue_item_json(item: &QueueItem) -> Json {
+    Json::obj(vec![
+        ("concept", Json::Str(item.concept.clone())),
+        ("concept_id", Json::Str(item.concept_id.clone())),
+        ("evidence", evidence_json(&item.evidence)),
+        ("first_raised", Json::Str(item.first_raised.clone())),
+        ("id", Json::Str(item.id.clone())),
+        ("last_confirmed", Json::Str(item.last_confirmed.clone())),
+        ("priority", Json::Int(item.priority as i64)),
+        ("reason", Json::Str(item.reason.clone())),
+        ("source_hash", Json::Str(item.source_hash.clone())),
+        ("source_path", Json::Str(item.source_path.clone())),
+        ("state", Json::Str(item.state.as_str().to_string())),
+    ])
+}
+
+/// Renders a versioned standalone queue document (`schema_version = "1"`).
+pub fn render_queue_json(as_of: &str, run_id: &str, items: &[QueueItem]) -> String {
+    Json::obj(vec![
+        ("as_of", Json::Str(as_of.to_string())),
+        (
+            "items",
+            Json::Arr(items.iter().map(queue_item_json).collect()),
+        ),
+        ("run_id", Json::Str(run_id.to_string())),
+        (
+            "schema_version",
+            Json::Str(QUEUE_SCHEMA_VERSION.to_string()),
+        ),
+    ])
+    .render()
+}
+
+/// Renders a standalone queue document as Markdown.
+pub fn render_queue_markdown(as_of: &str, run_id: &str, items: &[QueueItem]) -> String {
+    let mut out = if run_id.is_empty() {
+        "# Re-verification queue\n\nNo recorded pass yet.\n".to_string()
+    } else {
+        format!("# Re-verification queue\n\nPass {run_id}, as of {as_of}.\n")
+    };
+    if items.is_empty() {
+        out.push_str("\nNo open items.\n");
+        return out;
+    }
+    for item in items {
+        let evidence: Vec<String> = item
+            .evidence
+            .iter()
+            .map(|(k, v)| format!("{k} {v}"))
+            .collect();
+        out.push_str(&format!(
+            "\n- {} on {} ({}): {}",
+            item.reason,
+            item.concept,
+            item.state.as_str(),
+            evidence.join(", ")
+        ));
+    }
+    out.push('\n');
+    out
+}
+
+/// Reads a persisted queue JSON from a bundle root, drift state directory, or file path,
+/// returning versioned JSON (or Markdown when `as_markdown` is true).
+pub fn inspect_queue_file(target: &Path, as_markdown: bool) -> Result<String, String> {
+    if !target.exists() {
+        return Err(format!("queue path does not exist: {}", target.display()));
+    }
+    let queue_path = if target.is_file() {
+        Some(target.to_path_buf())
+    } else {
+        [
+            target.join(".recension").join("queue.json"),
+            target.join("upkeep").join("queue.json"),
+            target.join("drift-queue.json"),
+        ]
+        .into_iter()
+        .find(|p| p.is_file())
+    };
+    let Some(path) = queue_path else {
+        return Ok(if as_markdown {
+            render_queue_markdown("", "", &[])
+        } else {
+            render_queue_json("", "", &[])
+        });
+    };
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read queue at {}: {e}", path.display()))?;
+    let parsed =
+        parse(&text).ok_or_else(|| format!("queue JSON is malformed at {}", path.display()))?;
+    let as_of = parsed
+        .get("as_of")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let run_id = parsed
+        .get("run_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let mut items = Vec::new();
+    if let Some(entries) = parsed.get("items").and_then(|v| v.as_arr()) {
+        for entry in entries {
+            let (Some(concept), Some(reason)) = (
+                entry.get("concept").and_then(|v| v.as_str()),
+                entry.get("reason").and_then(|v| v.as_str()),
+            ) else {
+                continue;
+            };
+            let mut item = QueueItem::new(concept.to_string(), reason, Vec::new(), &run_id);
+            if let Some(id) = entry.get("id").and_then(|v| v.as_str())
+                && !id.is_empty()
+            {
+                item.id = id.to_string();
+            }
+            if let Some(cid) = entry.get("concept_id").and_then(|v| v.as_str())
+                && !cid.is_empty()
+            {
+                item.concept_id = cid.to_string();
+            }
+            if let Some(sp) = entry.get("source_path").and_then(|v| v.as_str()) {
+                item.source_path = sp.to_string();
+            }
+            if let Some(sh) = entry.get("source_hash").and_then(|v| v.as_str()) {
+                item.source_hash = sh.to_string();
+            }
+            if let Some(fr) = entry.get("first_raised").and_then(|v| v.as_str()) {
+                item.first_raised = fr.to_string();
+            }
+            if let Some(lc) = entry.get("last_confirmed").and_then(|v| v.as_str()) {
+                item.last_confirmed = lc.to_string();
+            }
+            if let Some(Parsed::Num(p)) = entry.get("priority")
+                && let Ok(val) = p.parse::<u8>()
+            {
+                item.priority = val;
+            }
+            if let Some(state) = entry
+                .get("state")
+                .and_then(|v| v.as_str())
+                .and_then(QueueState::from_name)
+            {
+                item.state = state;
+            }
+            if let Some(ev_map) = entry.get("evidence").and_then(|v| v.as_obj()) {
+                for (k, v) in ev_map {
+                    if let Some(s) = v.as_str() {
+                        item.evidence.push((k.clone(), s.to_string()));
+                    }
+                }
+            }
+            items.push(item);
+        }
+    }
+    sort_queue(&mut items);
+    Ok(if as_markdown {
+        render_queue_markdown(&as_of, &run_id, &items)
+    } else {
+        render_queue_json(&as_of, &run_id, &items)
+    })
 }
 
 /// Sorts items into the pass's deterministic work order: priority

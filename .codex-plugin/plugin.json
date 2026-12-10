@@ -1,0 +1,39 @@
+{
+  "name": "anchorwatch",
+  "version": "0.1.0",
+  "description": "Deterministic upkeep engine for OKF v0.3 knowledge bundles, versioned re-verification queues, cross-ecosystem semantic layer drift checks, and profile-based migrators.",
+  "author": {
+    "name": "david-engelmann",
+    "url": "https://github.com/david-engelmann"
+  },
+  "homepage": "https://david-engelmann.github.io/anchorwatch/",
+  "repository": "https://github.com/david-engelmann/anchorwatch",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["okf", "knowledge", "drift", "semantic-layer", "upkeep"],
+  "skills": "./skills/",
+  "mcpServers": {
+    "anchorwatch": {
+      "command": "anchorwatch",
+      "args": ["mcp"]
+    }
+  },
+  "interface": {
+    "displayName": "anchorwatch",
+    "shortDescription": "Deterministic upkeep engine for OKF v0.3 bundles and semantic layer drift",
+    "longDescription": "Deterministic upkeep engine for OKF v0.3 knowledge bundles, versioned re-verification queues, cross-ecosystem semantic layer drift checks, and profile-based migrators.",
+    "developerName": "david-engelmann",
+    "category": "Developer Tools",
+    "capabilities": ["Read"],
+    "websiteURL": "https://david-engelmann.github.io/anchorwatch/",
+    "privacyPolicyURL": "https://github.com/david-engelmann/anchorwatch/blob/main/SECURITY.md",
+    "termsOfServiceURL": "https://github.com/david-engelmann/anchorwatch/blob/main/LICENSE-MIT",
+    "defaultPrompt": [
+      "Run a dry-run upkeep pass on this OKF knowledge bundle",
+      "Inspect the versioned re-verification queue for open items",
+      "Check semantic layer definitions for column or type drift"
+    ],
+    "composerIcon": "./docs/media/icon.png",
+    "logo": "./docs/media/icon.png",
+    "screenshots": ["./docs/assets/social-card.png"]
+  }
+}

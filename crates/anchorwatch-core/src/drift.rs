@@ -45,7 +45,8 @@ use std::path::Path;
 use crate::auditor::Severity;
 use crate::json::{Json, Parsed, parse};
 use crate::queue::{
-    DEFINITION_DRIFT, QueueItem, QueueState, evidence_json, sort_queue, write_durably,
+    DEFINITION_DRIFT, QUEUE_SCHEMA_VERSION, QueueItem, QueueState, queue_item_json,
+    render_queue_json, sort_queue, write_durably,
 };
 use crate::sha256::sha256_hex;
 use crate::time::parse_timestamp;
@@ -1689,6 +1690,10 @@ impl DriftReport {
                 "queue",
                 Json::Arr(self.queue.iter().map(queue_item_json).collect()),
             ),
+            (
+                "queue_schema_version",
+                Json::Str(QUEUE_SCHEMA_VERSION.to_string()),
+            ),
             ("raised", Json::Int(self.raised as i64)),
             ("run_id", Json::Str(self.run_id.clone())),
             ("schema", Json::Str(DRIFT_SCHEMA_VERSION.to_string())),
@@ -1779,16 +1784,86 @@ fn finding_json(finding: &DriftFinding) -> Json {
     ])
 }
 
-fn queue_item_json(item: &QueueItem) -> Json {
-    Json::obj(vec![
-        ("concept", Json::Str(item.concept.clone())),
-        ("evidence", evidence_json(&item.evidence)),
-        ("first_raised", Json::Str(item.first_raised.clone())),
-        ("last_confirmed", Json::Str(item.last_confirmed.clone())),
-        ("priority", Json::Int(item.priority as i64)),
-        ("reason", Json::Str(item.reason.clone())),
-        ("state", Json::Str(item.state.as_str().to_string())),
-    ])
+/// Runs one drift check strictly in memory over exported definition and live schema strings.
+/// Returns the deterministic [`DriftReport`] alongside the rendered `drift-queue.json` twin.
+pub fn run_drift_check_in_memory(
+    definitions_name: &str,
+    definitions_text: &str,
+    live_text: &str,
+    prev_queue_json: Option<&str>,
+    as_of: &str,
+    auditor: &dyn DriftAuditor,
+) -> Result<(DriftReport, String), String> {
+    parse_timestamp(as_of).ok_or_else(|| format!("as-of instant does not parse: {as_of}"))?;
+    let definitions_hash = sha256_hex(definitions_text.as_bytes());
+    let live_hash = sha256_hex(live_text.as_bytes());
+    let trimmed_defs = definitions_text.trim_start();
+    let is_yaml = definitions_name.ends_with(".yaml")
+        || definitions_name.ends_with(".yml")
+        || (!trimmed_defs.starts_with('{') && !trimmed_defs.starts_with('['));
+    let definitions = if is_yaml {
+        load_yaml_definitions(definitions_text, definitions_name, definitions_hash)?
+    } else {
+        load_json_definitions(definitions_text, definitions_name, definitions_hash)?
+    };
+    let live = load_live_schema(live_text, "live-schema.json", live_hash)?;
+    let run_id = format!(
+        "run-{}",
+        &sha256_hex(
+            format!(
+                "{}|{}|{as_of}|{}",
+                definitions.hash,
+                live.hash,
+                auditor.name()
+            )
+            .as_bytes()
+        )[..12]
+    );
+    let findings = auditor.audit(&definitions, &live);
+    let mut fresh = Vec::new();
+    for finding in &findings {
+        let mut item = QueueItem::new(
+            finding.artifact.clone(),
+            DEFINITION_DRIFT,
+            finding.evidence.clone(),
+            &run_id,
+        );
+        item.source_path = definitions.source.clone();
+        item.source_hash = definitions.hash.clone();
+        item.priority = match finding.severity {
+            Severity::Error => 1,
+            Severity::Warning => 2,
+        };
+        fresh.push(item);
+    }
+    let previous = prev_queue_json
+        .map(load_drift_queue_str)
+        .unwrap_or_default();
+    let mut notes = Vec::new();
+    if previous.is_empty() {
+        notes
+            .push("no previous drift queue; this check establishes the drift baseline".to_string());
+    }
+    let (mut queue, raised, closed) = merge_queue(fresh, previous, &run_id);
+    sort_queue(&mut queue);
+    let queue_json = render_queue_json(as_of, &run_id, &queue);
+    let report = DriftReport {
+        run_id,
+        as_of: as_of.to_string(),
+        auditor: auditor.name().to_string(),
+        definitions_format: definitions.format,
+        definitions_hash: definitions.hash,
+        live_hash: live.hash,
+        models: definitions.models,
+        references: definitions.references.len(),
+        findings,
+        queue,
+        raised,
+        closed,
+        notes,
+        actions: Vec::new(),
+    };
+    Ok((report, queue_json))
 }
 
 /// Runs one drift check over a definition snapshot and a live
@@ -1844,6 +1919,8 @@ pub fn run_drift_check(
             finding.evidence.clone(),
             &run_id,
         );
+        item.source_path = definitions.source.clone();
+        item.source_hash = definitions.hash.clone();
         item.priority = match finding.severity {
             Severity::Error => 1,
             Severity::Warning => 2,
@@ -1890,7 +1967,11 @@ fn load_drift_queue(state_dir: &Path) -> Vec<QueueItem> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
-    let Some(root) = parse(&text) else {
+    load_drift_queue_str(&text)
+}
+
+fn load_drift_queue_str(text: &str) -> Vec<QueueItem> {
+    let Some(root) = parse(text) else {
         return Vec::new();
     };
     let Some(items) = root.get("items").and_then(|v| v.as_arr()) else {
@@ -1924,15 +2005,7 @@ fn load_drift_queue(state_dir: &Path) -> Vec<QueueItem> {
 fn write_drift_state(state_dir: &Path, report: &DriftReport) -> Result<(), String> {
     std::fs::create_dir_all(state_dir)
         .map_err(|e| format!("cannot create state directory {}: {e}", state_dir.display()))?;
-    let queue_json = Json::obj(vec![
-        ("as_of", Json::Str(report.as_of.clone())),
-        (
-            "items",
-            Json::Arr(report.queue.iter().map(queue_item_json).collect()),
-        ),
-        ("run_id", Json::Str(report.run_id.clone())),
-    ])
-    .render();
+    let queue_json = render_queue_json(&report.as_of, &report.run_id, &report.queue);
     write_durably(&state_dir.join("drift-queue.json"), &queue_json)
         .map_err(|e| format!("cannot write drift queue: {e}"))?;
     write_durably(&state_dir.join("drift-queue.md"), &report.to_markdown())

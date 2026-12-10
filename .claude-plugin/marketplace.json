@@ -1,0 +1,17 @@
+{
+  "name": "anchorwatch",
+  "owner": {
+    "name": "david-engelmann",
+    "url": "https://github.com/david-engelmann"
+  },
+  "metadata": {
+    "description": "The anchorwatch plugin, listed from the repository that builds it."
+  },
+  "plugins": [
+    {
+      "name": "anchorwatch",
+      "source": "./",
+      "description": "Deterministic upkeep engine for OKF v0.3 knowledge bundles and cross-ecosystem semantic layer drift checks."
+    }
+  ]
+}

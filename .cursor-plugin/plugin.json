@@ -1,0 +1,22 @@
+{
+  "name": "anchorwatch",
+  "displayName": "anchorwatch",
+  "version": "0.1.0",
+  "description": "Deterministic upkeep engine for OKF v0.3 knowledge bundles, versioned re-verification queues, cross-ecosystem semantic layer drift checks, and profile-based migrators.",
+  "author": {
+    "name": "david-engelmann"
+  },
+  "homepage": "https://david-engelmann.github.io/anchorwatch/",
+  "repository": "https://github.com/david-engelmann/anchorwatch",
+  "license": "MIT OR Apache-2.0",
+  "logo": "./docs/media/icon.png",
+  "keywords": ["okf", "knowledge", "drift", "semantic-layer", "upkeep"],
+  "category": "developer-tools",
+  "skills": "./skills/",
+  "mcpServers": {
+    "anchorwatch": {
+      "command": "anchorwatch",
+      "args": ["mcp"]
+    }
+  }
+}

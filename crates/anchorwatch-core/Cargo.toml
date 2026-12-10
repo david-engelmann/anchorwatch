@@ -5,7 +5,15 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 description = "Core library for anchorwatch, the deterministic upkeep engine for OKF v0.3 knowledge bundles"
+homepage = "https://david-engelmann.github.io/anchorwatch/"
+documentation = "https://docs.rs/anchorwatch-core"
+repository = "https://github.com/david-engelmann/anchorwatch"
+readme = "../../README.md"
+keywords = ["okf", "knowledge", "drift", "semantic-layer", "upkeep"]
+categories = ["development-tools", "data-structures"]
 
 [dependencies]
-perishables-core = { git = "https://github.com/david-engelmann/perishables", rev = "2d5681a4323fda8bc69beabb05f73b062529aa68" }
-perishables = { git = "https://github.com/david-engelmann/perishables", rev = "2d5681a4323fda8bc69beabb05f73b062529aa68" }
+perishables-core = "0.3.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+perishables = "0.3.0"

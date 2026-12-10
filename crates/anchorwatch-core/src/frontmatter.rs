@@ -53,6 +53,8 @@ pub struct Frontmatter {
     pub has_sources: bool,
     /// The parsed `sources` entries, in file order.
     pub sources: Vec<SourceEntry>,
+    /// The declared OKF specification version, when present (typically on root `index.md`).
+    pub okf_version: Option<String>,
     /// Whether the frontmatter block opened but never closed, so
     /// the fields above were read from a block that runs to the
     /// end of the file. The readings stand as written; the flag
@@ -105,6 +107,7 @@ pub fn parse_document(text: &str) -> (Frontmatter, bool) {
                 "status" => fm.status = Some(value),
                 "superseded_by" => fm.superseded_by = Some(value),
                 "stale_after" => fm.stale_after = Some(value),
+                "okf_version" => fm.okf_version = Some(value),
                 "generated" => {
                     if let Some(at) = flow_value(&value, "at") {
                         fm.generated_at = Some(at);

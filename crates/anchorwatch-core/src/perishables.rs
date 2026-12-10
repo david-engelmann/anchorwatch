@@ -91,35 +91,37 @@ fn uncovered_report(as_of: &str) -> AuditorReport {
     }
 }
 
-impl Auditor for PerishablesAuditor {
-    fn name(&self) -> &str {
-        "perishables"
-    }
-
-    fn audit(&self, bundle: &Bundle, as_of: &str) -> AuditorReport {
-        // A load the publisher's reader refuses is surfaced as a
-        // report covering nothing, never as a clean audit: the
-        // pass reports the uncovered calls in its notes, as the
-        // design record's convergence decisions provide.
+impl PerishablesAuditor {
+    /// Audits an in-memory bundle entry slice at `as_of`, without touching disk.
+    pub fn audit_entries(&self, entries: &[(&str, &[u8])], as_of: &str) -> AuditorReport {
         let Some(clock) = AuditClock::parse(as_of) else {
             return uncovered_report(as_of);
         };
-        let Ok(p_bundle) = PerishablesBundle::load(&bundle.root) else {
-            return uncovered_report(as_of);
-        };
+        let p_bundle = PerishablesBundle::from_entries(entries);
+        self.evaluate_bundle(&p_bundle, &clock, as_of)
+    }
 
+    fn evaluate_bundle(
+        &self,
+        p_bundle: &PerishablesBundle,
+        clock: &AuditClock,
+        as_of: &str,
+    ) -> AuditorReport {
         let mut raw_findings = Vec::new();
-        raw_findings.extend(check_currency(&p_bundle, &clock));
-        raw_findings.extend(check_supersession(&p_bundle));
-        raw_findings.extend(check_freshness(&p_bundle, &clock));
-        raw_findings.extend(check_provenance(&p_bundle));
-        raw_findings.extend(check_drift(&p_bundle));
+        raw_findings.extend(check_currency(p_bundle, clock));
+        raw_findings.extend(check_supersession(p_bundle));
+        raw_findings.extend(check_freshness(p_bundle, clock));
+        raw_findings.extend(check_provenance(p_bundle));
+        raw_findings.extend(check_drift(p_bundle));
         if self.execute_attestations {
-            let reports = perishables::execute::run_computations(
-                &p_bundle,
-                &perishables::execute::ExecConfig::default(),
-            );
-            raw_findings.extend(perishables::execute::findings_from_reports(&reports));
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let reports = perishables::execute::run_computations(
+                    p_bundle,
+                    &perishables::execute::ExecConfig::default(),
+                );
+                raw_findings.extend(perishables::execute::findings_from_reports(&reports));
+            }
         }
 
         let mut coverage = vec![
@@ -135,16 +137,15 @@ impl Auditor for PerishablesAuditor {
         // unrun derivation instead of letting a clean report
         // imply it ran. Where it ran, or where no claimed result
         // stands to be misread, no entry appears.
-        if !self.execute_attestations
-            && p_bundle.concepts.iter().any(|c| c.claimed_result.is_some())
-        {
+        let attestation_ran = self.execute_attestations && !cfg!(target_arch = "wasm32");
+        if !attestation_ran && p_bundle.concepts.iter().any(|c| c.claimed_result.is_some()) {
             coverage.push(("attestation".to_string(), false));
         }
 
         let mut currency = Vec::new();
         let mut provenance = Vec::new();
         for concept in &p_bundle.concepts {
-            let report = recompute_tier(concept, &clock);
+            let report = recompute_tier(concept, clock);
             let count_class =
                 |class: EventClass| report.events.iter().filter(|e| e.class == class).count();
             currency.push(CurrencyEntry {
@@ -198,6 +199,26 @@ impl Auditor for PerishablesAuditor {
             findings,
             coverage,
         }
+    }
+}
+
+impl Auditor for PerishablesAuditor {
+    fn name(&self) -> &str {
+        "perishables"
+    }
+
+    fn audit(&self, bundle: &Bundle, as_of: &str) -> AuditorReport {
+        // A load the publisher's reader refuses is surfaced as a
+        // report covering nothing, never as a clean audit: the
+        // pass reports the uncovered calls in its notes, as the
+        // design record's convergence decisions provide.
+        let Some(clock) = AuditClock::parse(as_of) else {
+            return uncovered_report(as_of);
+        };
+        let Ok(p_bundle) = PerishablesBundle::load(&bundle.root) else {
+            return uncovered_report(as_of);
+        };
+        self.evaluate_bundle(&p_bundle, &clock, as_of)
     }
 }
 
