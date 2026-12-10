@@ -1,0 +1,12 @@
+{
+  "name": "anchorwatch",
+  "description": "Deterministic upkeep engine for OKF v0.3 knowledge bundles and semantic layer drift checks.",
+  "version": "0.1.0",
+  "mcpServers": {
+    "anchorwatch": {
+      "command": "anchorwatch",
+      "args": ["mcp"]
+    }
+  },
+  "contextFileName": "gemini-extension.md"
+}

@@ -1,0 +1,149 @@
+name: Anchorwatch upkeep and drift gate
+description: Run anchorwatch upkeep or semantic-layer drift checks in CI with deterministic reports, SARIF 2.1.0 output, and GitHub annotations.
+inputs:
+  command:
+    description: Subcommand to run (upkeep or drift).
+    required: false
+    default: "upkeep"
+  bundle:
+    description: Path to the OKF v0.3 bundle root (when command is upkeep).
+    required: false
+    default: "."
+  definitions:
+    description: Path to exported semantic layer definitions (when command is drift).
+    required: false
+    default: ""
+  live:
+    description: Path to exported live schema JSON (when command is drift).
+    required: false
+    default: ""
+  state:
+    description: Path to drift state directory (when command is drift).
+    required: false
+    default: ".anchorwatch-drift"
+  as-of:
+    description: Pinned RFC 3339 instant for the run. Defaults to the current UTC timestamp when omitted.
+    required: false
+    default: ""
+  apply:
+    description: Set to true to apply safe writes (queue, pass state, prose-free index regeneration, log entry).
+    required: false
+    default: "false"
+  attest:
+    description: Set to true to re-execute declared Attested Computations during upkeep.
+    required: false
+    default: "false"
+  format:
+    description: Output format (github, sarif, md, or json).
+    required: false
+    default: "github"
+  fail-on:
+    description: Failure threshold (error, warning, any, or none).
+    required: false
+    default: "error"
+  sarif-file:
+    description: Optional file path to write SARIF 2.1.0 output when format is sarif.
+    required: false
+    default: ""
+  version:
+    description: The anchorwatch-cli version to install. Pinned by default so the gate never drifts silently.
+    required: true
+    default: "0.1.0"
+runs:
+  using: composite
+  steps:
+    - name: Install anchorwatch
+      shell: bash
+      run: |
+        set -euo pipefail
+        ver="${{ inputs.version }}"
+        tag="v${ver#v}"
+        bin_dir="${CARGO_HOME:-${HOME}/.cargo}/bin"
+        mkdir -p "${bin_dir}"
+
+        install_prebuilt() {
+          local os_name arch_name target ext archive base_url tmpdir expected actual
+          os_name="$(uname -s)"
+          arch_name="$(uname -m)"
+          case "${os_name}:${arch_name}" in
+            Linux:x86_64) target="x86_64-unknown-linux-gnu"; ext="tar.gz" ;;
+            Linux:aarch64|Linux:arm64) target="aarch64-unknown-linux-gnu"; ext="tar.gz" ;;
+            Darwin:arm64|Darwin:aarch64) target="aarch64-apple-darwin"; ext="tar.gz" ;;
+            Darwin:x86_64) target="x86_64-apple-darwin"; ext="tar.gz" ;;
+            MINGW*:x86_64|MSYS*:x86_64|CYGWIN*:x86_64) target="x86_64-pc-windows-msvc"; ext="zip" ;;
+            *) return 1 ;;
+          esac
+          archive="anchorwatch-${tag}-${target}.${ext}"
+          base_url="https://github.com/david-engelmann/anchorwatch/releases/download/${tag}"
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "${tmpdir}"' RETURN
+          curl -fsSL -o "${tmpdir}/${archive}" "${base_url}/${archive}" || return 1
+          curl -fsSL -o "${tmpdir}/SHA256SUMS.txt" "${base_url}/SHA256SUMS.txt" || return 1
+          expected="$(awk -v file="${archive}" '{ sub(/\r$/, ""); if ($2 == file || $2 == ("*" file)) { print $1; exit } }' "${tmpdir}/SHA256SUMS.txt")"
+          [ "${#expected}" -eq 64 ] || return 1
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual="$(sha256sum "${tmpdir}/${archive}" | awk '{print $1}')"
+          else
+            actual="$(shasum -a 256 "${tmpdir}/${archive}" | awk '{print $1}')"
+          fi
+          [ "${actual}" = "${expected}" ] || return 1
+          if [ "${ext}" = "zip" ]; then
+            unzip -q "${tmpdir}/${archive}" -d "${tmpdir}/extract"
+            if [ -f "${tmpdir}/extract/anchorwatch.exe" ]; then
+              cp "${tmpdir}/extract/anchorwatch.exe" "${bin_dir}/anchorwatch.exe"
+            else
+              cp "${tmpdir}/extract/anchorwatch-${tag}-${target}/anchorwatch.exe" "${bin_dir}/anchorwatch.exe"
+            fi
+            chmod +x "${bin_dir}/anchorwatch.exe"
+          else
+            tar -xzf "${tmpdir}/${archive}" -C "${tmpdir}"
+            if [ -f "${tmpdir}/anchorwatch" ]; then
+              cp "${tmpdir}/anchorwatch" "${bin_dir}/anchorwatch"
+            elif [ -f "${tmpdir}/anchorwatch-${tag}-${target}/anchorwatch" ]; then
+              cp "${tmpdir}/anchorwatch-${tag}-${target}/anchorwatch" "${bin_dir}/anchorwatch"
+            else
+              return 1
+            fi
+            chmod 0755 "${bin_dir}/anchorwatch"
+          fi
+        }
+
+        if ! install_prebuilt; then
+          cargo install anchorwatch-cli --locked --version "${{ inputs.version }}"
+        fi
+    - name: Run anchorwatch
+      shell: bash
+      run: |
+        set -euo pipefail
+        as_of="${{ inputs.as-of }}"
+        if [ -z "${as_of}" ]; then
+          as_of="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        fi
+        cmd="${{ inputs.command }}"
+        if [ "${cmd}" = "upkeep" ]; then
+          args=(upkeep --bundle "${{ inputs.bundle }}" --as-of "${as_of}" --format "${{ inputs.format }}")
+          if [ "${{ inputs.attest }}" = "true" ]; then
+            args+=(--attest)
+          fi
+        elif [ "${cmd}" = "drift" ]; then
+          args=(drift --definitions "${{ inputs.definitions }}" --live "${{ inputs.live }}" --state "${{ inputs.state }}" --as-of "${as_of}" --format "${{ inputs.format }}")
+        else
+          echo "unsupported command input: ${cmd} (expected upkeep or drift)" >&2
+          exit 2
+        fi
+        if [ "${{ inputs.apply }}" = "true" ]; then
+          args+=(--apply)
+        fi
+        if [ -n "${{ inputs.fail-on }}" ] && [ "${{ inputs.fail-on }}" != "none" ]; then
+          args+=(--fail-on "${{ inputs.fail-on }}")
+        fi
+        bin="${CARGO_HOME:-${HOME}/.cargo}/bin/anchorwatch"
+        if [ -n "${{ inputs.sarif-file }}" ]; then
+          mkdir -p "$(dirname "${{ inputs.sarif-file }}")"
+          set +e
+          "${bin}" "${args[@]}" > "${{ inputs.sarif-file }}"
+          status=$?
+          set -e
+          exit "${status}"
+        fi
+        "${bin}" "${args[@]}"

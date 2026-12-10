@@ -1,4 +1,4 @@
-//! Integration tests for the migrator over a fixture Muse
+//! Integration tests for the migrator over a fixture agent
 //! memory tree: the conversion itself, the ledger it ships, the
 //! two gates, determinism, and the migrated bundle standing up
 //! under the upkeep pass.

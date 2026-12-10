@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>anchorwatch - Zero-Server WASM Upkeep &amp; Drift Workbench</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --surface: #131c2e;
+      --surface2: #19243a;
+      --border: #25344f;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #22d3ee;
+      --amber: #f59e0b;
+      --green: #34d399;
+      --red: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #11243a 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(11, 16, 27, 0.85);
+      backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .pill {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      background: rgba(34, 211, 238, 0.1);
+      color: var(--accent);
+    }
+    .status-pill.ready {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--green);
+    }
+    main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 40px; }
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .preset-btn {
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .preset-btn:hover { border-color: var(--accent); }
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: rgba(34, 211, 238, 0.08);
+    }
+    .preset-btn .title { font-weight: 600; font-size: 0.88rem; display: block; }
+    .preset-btn .tag {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+      display: block;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+    }
+    .controls label { font-size: 0.82rem; color: var(--muted); font-family: var(--mono); }
+    .controls input {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      width: 215px;
+    }
+    button.action {
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    button.action.primary {
+      background: var(--accent);
+      color: #06212b;
+      border-color: var(--accent);
+    }
+    button.action.amber {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: var(--amber);
+      color: #fde68a;
+    }
+    button.chip {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      padding: 4px 8px;
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button.chip:hover { color: var(--text); border-color: var(--accent); }
+    .summary-banner {
+      margin: 0 0 16px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(34, 211, 238, 0.06);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 480px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--bg);
+      color: var(--accent);
+      border-color: var(--border);
+    }
+    textarea {
+      flex: 1;
+      width: 100%;
+      min-height: 420px;
+      border: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.48;
+      resize: vertical;
+      outline: none;
+    }
+    .output-body {
+      padding: 14px;
+      flex: 1;
+      overflow: auto;
+      background: var(--bg);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+    }
+    .queue-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--amber);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-family: var(--sans);
+    }
+    .queue-card.prio-0, .queue-card.prio-1 { border-left-color: var(--red); }
+    .queue-card .head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    .queue-card .meta {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .clean-box {
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      background: rgba(52, 211, 153, 0.08);
+      color: var(--green);
+      font-family: var(--sans);
+      font-weight: 600;
+    }
+    .links a { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>anchorwatch Workbench</h1>
+      <span id="wasm-status" class="pill">Loading WASM...</span>
+    </div>
+    <div class="links">
+      <a href="../index.html">Handbook</a> &middot;
+      <a href="https://github.com/david-engelmann/anchorwatch">GitHub</a>
+    </div>
+  </header>
+  <main>
+    <div id="presets" class="presets"></div>
+    <div class="controls">
+      <label for="as-of">--as-of</label>
+      <input id="as-of" type="text" value="2026-11-24T00:00:00Z" />
+      <button class="chip" data-date="2026-06-15T00:00:00Z">2026-06-15</button>
+      <button class="chip" data-date="2026-09-01T00:00:00Z">2026-09-01</button>
+      <button class="chip" data-date="2026-11-24T00:00:00Z">2026-11-24</button>
+      <button class="chip" data-date="2027-01-15T00:00:00Z">2027-01-15</button>
+      <button id="btn-dry" class="action primary">Run Dry-Run Pass</button>
+      <button id="btn-apply" class="action amber">Apply &amp; Advance State</button>
+    </div>
+    <div id="summary-banner" class="summary-banner"></div>
+    <div class="grid">
+      <section class="panel">
+        <div id="file-tabs" class="tabs"></div>
+        <textarea id="file-editor" spellcheck="false"></textarea>
+      </section>
+      <section class="panel">
+        <div class="tabs">
+          <button class="tab active" data-view="queue">Queue &amp; Summary</button>
+          <button class="tab" data-view="md">Markdown Report</button>
+          <button class="tab" data-view="json">JSON Report</button>
+        </div>
+        <div id="output-body" class="output-body"></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import init, { presets_json, run_upkeep_json, run_drift_json } from "./anchorwatch_playground.js";
+
+    let presets = [];
+    let activePreset = null;
+    let virtualFiles = [];
+    let activeFileIndex = 0;
+    let activeView = "queue";
+    let driftPrevQueue = "";
+    let lastResult = null;
+
+    const statusEl = document.getElementById("wasm-status");
+    const presetsEl = document.getElementById("presets");
+    const asOfEl = document.getElementById("as-of");
+    const summaryEl = document.getElementById("summary-banner");
+    const fileTabsEl = document.getElementById("file-tabs");
+    const editorEl = document.getElementById("file-editor");
+    const outputEl = document.getElementById("output-body");
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderPresets() {
+      presetsEl.innerHTML = "";
+      for (const p of presets) {
+        const btn = document.createElement("button");
+        btn.className = "preset-btn" + (activePreset && activePreset.id === p.id ? " active" : "");
+        btn.innerHTML = `<span class="title">${escapeHtml(p.label)}</span><span class="tag">${escapeHtml(p.mode.toUpperCase())}</span>`;
+        btn.onclick = () => selectPreset(p);
+        presetsEl.appendChild(btn);
+      }
+    }
+
+    function renderFileTabs() {
+      fileTabsEl.innerHTML = "";
+      virtualFiles.forEach((f, idx) => {
+        const b = document.createElement("button");
+        b.className = "tab" + (idx === activeFileIndex ? " active" : "");
+        b.textContent = f.path;
+        b.onclick = () => {
+          virtualFiles[activeFileIndex].content = editorEl.value;
+          activeFileIndex = idx;
+          renderFileTabs();
+          editorEl.value = virtualFiles[activeFileIndex].content;
+        };
+        fileTabsEl.appendChild(b);
+      });
+      if (virtualFiles[activeFileIndex]) {
+        editorEl.value = virtualFiles[activeFileIndex].content;
+      }
+    }
+
+    function selectPreset(p) {
+      activePreset = p;
+      virtualFiles = p.files.map(f => ({ path: f.path, content: f.content }));
+      activeFileIndex = 0;
+      driftPrevQueue = "";
+      asOfEl.value = p.as_of;
+      summaryEl.textContent = p.summary;
+      document.getElementById("btn-apply").style.display = p.mode === "upkeep" ? "inline-block" : "none";
+      renderPresets();
+      renderFileTabs();
+      executePass(false);
+    }
+
+    function renderOutput() {
+      if (!lastResult) return;
+      if (!lastResult.ok) {
+        outputEl.innerHTML = `<div class="queue-card prio-0"><div class="head">Error</div><div class="meta">${escapeHtml(lastResult.error)}</div></div>`;
+        return;
+      }
+      if (activeView === "md") {
+        outputEl.textContent = lastResult.markdown;
+        return;
+      }
+      if (activeView === "json") {
+        outputEl.textContent = lastResult.report_json;
+        return;
+      }
+      const rep = JSON.parse(lastResult.report_json);
+      const q = rep.queue || [];
+      let html = `<div style="margin-bottom:12px;font-family:var(--mono);font-size:0.78rem;color:#94a3b8;">Run ${escapeHtml(rep.run_id)} | As of ${escapeHtml(rep.as_of)} | Queue: ${q.length} items (${rep.raised} raised, ${rep.closed} closed)</div>`;
+      if (q.length === 0) {
+        html += `<div class="clean-box">Clean pass: zero open queue items.</div>`;
+      } else {
+        for (const item of q) {
+          html += `<div class="queue-card prio-${item.priority}">
+            <div class="head"><span>${escapeHtml(item.reason)} &middot; ${escapeHtml(item.concept)}</span><span>${escapeHtml(item.state)} (p${item.priority})</span></div>
+            <div class="meta">${escapeHtml(item.id)} | first: ${escapeHtml(item.first_raised)} | source: ${escapeHtml(item.source_path)}</div>
+          </div>`;
+        }
+      }
+      outputEl.innerHTML = html;
+    }
+
+    function executePass(apply) {
+      if (virtualFiles[activeFileIndex]) {
+        virtualFiles[activeFileIndex].content = editorEl.value;
+      }
+      const asOf = asOfEl.value.trim();
+      if (activePreset.mode === "drift") {
+        const defs = virtualFiles[0] ? virtualFiles[0].content : "";
+        const live = virtualFiles[1] ? virtualFiles[1].content : "";
+        const raw = run_drift_json(activePreset.definitions_name || "manifest.json", defs, live, driftPrevQueue, asOf);
+        lastResult = JSON.parse(raw);
+        if (lastResult.ok && lastResult.queue_json) {
+          driftPrevQueue = lastResult.queue_json;
+        }
+      } else {
+        const raw = run_upkeep_json(JSON.stringify(virtualFiles), asOf, apply);
+        lastResult = JSON.parse(raw);
+        if (apply && lastResult.ok && lastResult.updated_files) {
+          const prevPath = virtualFiles[activeFileIndex] ? virtualFiles[activeFileIndex].path : null;
+          virtualFiles = lastResult.updated_files;
+          activeFileIndex = Math.max(0, virtualFiles.findIndex(f => f.path === prevPath));
+          renderFileTabs();
+        }
+      }
+      renderOutput();
+    }
+
+    document.getElementById("btn-dry").onclick = () => executePass(false);
+    document.getElementById("btn-apply").onclick = () => executePass(true);
+    document.querySelectorAll(".chip").forEach(btn => {
+      btn.onclick = () => {
+        asOfEl.value = btn.dataset.date;
+        executePass(false);
+      };
+    });
+    document.querySelectorAll(".panel .tabs .tab[data-view]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".panel .tabs .tab[data-view]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeView = btn.dataset.view;
+        renderOutput();
+      };
+    });
+
+    await init();
+    statusEl.textContent = "Zero-server client WASM active";
+    statusEl.classList.add("ready");
+    presets = JSON.parse(presets_json());
+    if (presets.length > 0) {
+      selectPreset(presets[0]);
+    }
+  </script>
+</body>
+</html>

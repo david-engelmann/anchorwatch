@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 168" width="960" height="168" role="img" aria-label="anchorwatch v0.1.0 brand lockup">
+  <defs>
+    <linearGradient id="aw-lk-bg-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="aw-lk-acc-dark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <pattern id="aw-lk-grid-dark" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="4" width="952" height="160" rx="18" fill="url(#aw-lk-bg-dark)" stroke="#243247" stroke-width="1.5"/>
+  <rect x="4" y="4" width="952" height="160" rx="18" fill="url(#aw-lk-grid-dark)"/>
+  <path d="M 24 4.75 L 936 4.75" stroke="url(#aw-lk-acc-dark)" stroke-width="2.5" stroke-linecap="round"/>
+
+  <rect x="34" y="42" width="84" height="84" rx="20" fill="#0c2536" stroke="#22d3ee" stroke-width="2"/>
+  <circle cx="76" cy="84" r="24" fill="none" stroke="#22d3ee" stroke-width="2.4"/><circle cx="76" cy="84" r="16" fill="none" stroke="#22d3ee" stroke-opacity="0.4" stroke-width="1.4" stroke-dasharray="3 3"/><line x1="76" y1="56" x2="76" y2="106" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round"/><line x1="62" y1="72" x2="90" y2="72" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/><path d="M 57 91 A 20 20 0 0 0 95 91" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round"/><circle cx="76" cy="64" r="3.4" fill="#f59e0b"/>
+
+  <text x="142" y="82" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="42" font-weight="800" fill="#f8fafc" letter-spacing="-1.2">anchorwatch</text>
+  <rect x="406" y="53" width="76" height="26" rx="13" fill="#0c2536" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="444" y="70" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="13" font-weight="700" fill="#67e8f9">v0.1.0</text>
+
+  <text x="142" y="116" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="16.5" font-weight="500" fill="#94a3b8">Deterministic upkeep engine for OKF v0.3 bundles and semantic drift.</text>
+
+  <rect x="650" y="42" width="276" height="32" rx="10" fill="#0c291a" stroke="#86efac" stroke-width="1"/>
+  <text x="788" y="62" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12.5" font-weight="700" fill="#86efac">5.8 us drift | 971 us upkeep</text>
+  <rect x="650" y="88" width="276" height="32" rx="10" fill="#2a2009" stroke="#fde68a" stroke-width="1"/>
+  <text x="788" y="108" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12.5" font-weight="700" fill="#fde68a">1.75 MiB | 5 migrate profiles</text>
+</svg>

@@ -337,3 +337,26 @@ fn the_migrated_bundle_stands_up_under_an_upkeep_pass() {
         .collect();
     assert_eq!(defect.len(), 0);
 }
+
+#[test]
+fn unknown_future_okf_version_fails_closed() {
+    let src = out_dir("future-src");
+    let out = out_dir("future-out");
+    std::fs::create_dir_all(&src).unwrap();
+    write_file(
+        &src,
+        "index.md",
+        "---\nokf_version: \"0.4\"\ntitle: \"Future bundle\"\n---\n\n# Future bundle\n",
+    );
+    write_file(
+        &src,
+        "concepts/a.md",
+        "---\ntype: Note\ntitle: \"A\"\n---\nbody\n",
+    );
+    let err = run_migration(&OkfNativeProfile, &src, &out, "2026-11-24T00:00:00Z").unwrap_err();
+    assert!(
+        err.contains("UNSUPPORTED_OKF_VERSION"),
+        "expected UNSUPPORTED_OKF_VERSION, got: {err}"
+    );
+    assert!(!out.exists(), "failed migration must write nothing");
+}

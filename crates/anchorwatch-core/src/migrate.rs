@@ -21,6 +21,8 @@ use crate::json::Json;
 use crate::sha256::sha256_hex;
 use crate::time::parse_timestamp;
 
+pub use crate::migrate_profiles::{LinearDocsProfile, NotionProfile, RepoDocsProfile};
+
 /// What happened to one source construct in conversion, in the
 /// ledger's five values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -679,7 +681,7 @@ fn source_snapshot(source: &Path) -> Result<String, String> {
 
 /// Collects every file under a directory as relative paths,
 /// skipping symlinks.
-fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
+pub(crate) fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -730,7 +732,7 @@ pub fn format_timestamp(epoch: i64) -> String {
 /// The modification instant of a file as an RFC 3339 timestamp,
 /// the honest generated.at for a converted concept: the last
 /// change the source itself recorded.
-fn modified_at(path: &Path) -> String {
+pub(crate) fn modified_at(path: &Path) -> String {
     let Ok(metadata) = std::fs::metadata(path) else {
         return "1970-01-01T00:00:00Z".to_string();
     };
@@ -744,7 +746,7 @@ fn modified_at(path: &Path) -> String {
     format_timestamp(secs)
 }
 
-/// The Muse memory profile: the tree shape the runtime memory
+/// The agent-runtime memory profile: the tree shape the runtime memory
 /// system writes. People and group pages with their own
 /// frontmatter, one curated MEMORY.md, dated daily logs under a
 /// memory directory, runtime bank files, and index files whose
@@ -1161,7 +1163,7 @@ fn field<'a>(fields: &'a [(String, String)], key: &str) -> Option<&'a str> {
 
 /// Quotes a value for a frontmatter line, escaping backslashes
 /// and double quotes.
-fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -1330,10 +1332,10 @@ fn split_sections(text: &str) -> Vec<(Option<String>, String)> {
     sections
 }
 
-/// The prototype builder's slug scheme: lowercase, runs of
+/// The migrator's slug scheme: lowercase, runs of
 /// characters outside a-z and 0-9 become one hyphen, hyphens
 /// trimmed from both ends, cut at sixty characters.
-fn slugify(heading: &str) -> String {
+pub(crate) fn slugify(heading: &str) -> String {
     let mut slug = String::new();
     let mut last_was_hyphen = true;
     for c in heading.chars() {
@@ -1402,9 +1404,9 @@ pub struct OkfNativeProfile;
 
 /// One top-level frontmatter key and its raw lines, continuations
 /// included, so an unmodified span re-emits byte for byte.
-struct FmSpan {
-    key: String,
-    lines: Vec<String>,
+pub(crate) struct FmSpan {
+    pub(crate) key: String,
+    pub(crate) lines: Vec<String>,
 }
 
 /// The frontmatter keys the v0.3 specification defines.
@@ -1428,7 +1430,7 @@ const STANDARD_KEYS: &[&str] = &[
 /// Splits a document into its frontmatter spans and its body.
 /// A document with no block, or a block that never closes, has
 /// no spans and its whole text is the body.
-fn split_spans(text: &str) -> (Vec<FmSpan>, &str) {
+pub(crate) fn split_spans(text: &str) -> (Vec<FmSpan>, &str) {
     // Either line ending opens the block. A document written
     // with carriage returns is the same document, and reading
     // its frontmatter as absent would exclude every concept in
@@ -1701,7 +1703,8 @@ impl Profile for OkfNativeProfile {
                 if span.key == "okf_version"
                     && let Some(version) = span_scalar(span)
                 {
-                    rewrite_paths = version == "0.1" || version == "0.2";
+                    let (major, minor) = crate::bundle::validate_okf_version(&version)?;
+                    rewrite_paths = major == 0 && (minor == 1 || minor == 2);
                 }
                 if ["title", "description", "license"].contains(&span.key.as_str())
                     && let Some(value) = span_scalar(span)

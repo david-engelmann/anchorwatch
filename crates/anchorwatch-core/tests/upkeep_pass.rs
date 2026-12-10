@@ -1065,3 +1065,94 @@ fn a_second_pass_observes_a_tier_drop() {
     assert_eq!(second.queue[0].concept, "concepts/b.md");
     assert_eq!(second.queue[0].reason, "TIER DROP");
 }
+
+#[test]
+fn unknown_future_okf_version_fails_closed_on_upkeep() {
+    let dir = out_dir("future-okf");
+    std::fs::create_dir_all(&dir).unwrap();
+    write_file(
+        &dir,
+        "index.md",
+        "---\nokf_version: \"0.9\"\ntitle: \"Future\"\n---\n\n# Future\n",
+    );
+    write_file(
+        &dir,
+        "concepts/a.md",
+        "---\ntype: Note\ntitle: \"A\"\n---\nbody\n",
+    );
+    let err = run_pass(
+        &dir,
+        "2026-11-24T00:00:00Z",
+        &PerishablesAuditor::default(),
+        Mode::DryRun,
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("UNSUPPORTED_OKF_VERSION"),
+        "expected UNSUPPORTED_OKF_VERSION, got: {err}"
+    );
+}
+
+#[test]
+fn queue_items_keep_stable_ids_and_closed_items_disappear_on_next_pass() {
+    let dir = fixture("stable-ids");
+    let first = run_pass(
+        &dir,
+        "2026-11-21T00:00:00Z",
+        &PerishablesAuditor::default(),
+        Mode::Apply,
+    )
+    .unwrap();
+    let second = run_pass(
+        &dir,
+        "2026-11-21T00:00:00Z",
+        &PerishablesAuditor::default(),
+        Mode::DryRun,
+    )
+    .unwrap();
+    let first_ids: Vec<(&str, &str, &str)> = first
+        .queue
+        .iter()
+        .map(|i| (i.id.as_str(), i.concept.as_str(), i.reason.as_str()))
+        .collect();
+    let second_ids: Vec<(&str, &str, &str)> = second
+        .queue
+        .iter()
+        .map(|i| (i.id.as_str(), i.concept.as_str(), i.reason.as_str()))
+        .collect();
+    assert_eq!(first_ids, second_ids);
+    let queue_file = std::fs::read_to_string(dir.join(".recension").join("queue.json")).unwrap();
+    assert!(queue_file.contains("\"schema_version\": \"1\""));
+    assert!(queue_file.contains("\"source_hash\":"));
+    assert!(queue_file.contains("\"source_path\":"));
+
+    // Fix concepts/a.md review date so STALE closes and disappears from queue.
+    write_file(
+        &dir,
+        "concepts/a.md",
+        "---\ntype: Note\ntitle: \"A\"\nstale_after: 2027-01-01\n---\nbody a\n",
+    );
+    let third = run_pass(
+        &dir,
+        "2026-11-22T00:00:00Z",
+        &PerishablesAuditor::default(),
+        Mode::Apply,
+    )
+    .unwrap();
+    assert!(third.closed >= 1);
+    assert!(
+        !third
+            .queue
+            .iter()
+            .any(|i| i.concept == "concepts/a.md" && i.reason == STALE)
+    );
+    let inspected = anchorwatch_core::queue::inspect_queue_file(&dir, false).unwrap();
+    assert!(inspected.contains("\"schema_version\": \"1\""));
+    assert!(!inspected.contains("\"reason\": \"STALE\""));
+}
+
+fn out_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("anchorwatch-pass-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}

@@ -1,0 +1,15 @@
+[book]
+title = "anchorwatch Handbook"
+authors = ["David Engelmann"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../target/mdbook"
+create-missing = false
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/david-engelmann/anchorwatch"
+edit-url-template = "https://github.com/david-engelmann/anchorwatch/edit/main/book/{path}"

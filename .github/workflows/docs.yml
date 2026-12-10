@@ -1,0 +1,84 @@
+name: Docs
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    paths:
+      - "book/**"
+      - "playground/**"
+      - "crates/**"
+      - "docs/media/**"
+      - "docs/assets/**"
+      - "docs/schemas/**"
+      - "Cargo.toml"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: "1.100.0"
+          targets: wasm32-unknown-unknown
+      - name: Install mdBook 0.4.40
+        shell: bash
+        run: |
+          curl -fsSL https://github.com/rust-lang/mdBook/releases/download/v0.4.40/mdbook-v0.4.40-x86_64-unknown-linux-gnu.tar.gz -o mdbook.tar.gz
+          echo "9ef07fd288ba58ff3b99d1c94e6d414d431c9a61fdb20348e5beb74b823d546b  mdbook.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf mdbook.tar.gz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install wasm-pack 0.13.1
+        shell: bash
+        run: |
+          curl -fsSL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz -o wasm-pack.tar.gz
+          echo "c539d91ccab2591a7e975bcf82c82e1911b03335c80aa83d67ad25ed2ad06539  wasm-pack.tar.gz" | sha256sum -c -
+          tar -xzf wasm-pack.tar.gz
+          install -m 0755 wasm-pack-v0.13.1-x86_64-unknown-linux-musl/wasm-pack "$HOME/.local/bin/wasm-pack"
+      - name: Build WASM Workbench
+        run: wasm-pack build playground --target web --out-dir target/pkg --no-opt
+      - name: Build operator handbook
+        run: mdbook build book
+      - name: Build rustdoc API reference
+        run: cargo doc --workspace --locked --no-deps
+      - name: Stage WASM Workbench, media, schemas, and rustdoc into handbook output
+        run: |
+          mkdir -p target/mdbook/playground target/mdbook/media target/mdbook/schemas target/mdbook/api
+          cp playground/web/index.html target/mdbook/playground/
+          cp playground/target/pkg/*.js playground/target/pkg/*.wasm target/mdbook/playground/
+          cp docs/media/*.svg docs/media/*.png docs/media/*.gif target/mdbook/media/
+          cp docs/schemas/*.json target/mdbook/schemas/
+          cp -r target/doc/* target/mdbook/api/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: target/mdbook
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

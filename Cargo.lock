@@ -19,8 +19,9 @@ dependencies = [
 
 [[package]]
 name = "perishables"
-version = "0.1.0"
-source = "git+https://github.com/david-engelmann/perishables?rev=2d5681a4323fda8bc69beabb05f73b062529aa68#2d5681a4323fda8bc69beabb05f73b062529aa68"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15db4bf48903310151ac2c21e907b627215e75cd8e262ae71a3ea9714747839a"
 dependencies = [
  "perishables-core",
  "perishables-semantic",
@@ -28,13 +29,15 @@ dependencies = [
 
 [[package]]
 name = "perishables-core"
-version = "0.1.0"
-source = "git+https://github.com/david-engelmann/perishables?rev=2d5681a4323fda8bc69beabb05f73b062529aa68#2d5681a4323fda8bc69beabb05f73b062529aa68"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9a8c994e2b667f940009fe16c226f8400a148d1d20ceb0d18077b1e16f1d99f"
 
 [[package]]
 name = "perishables-semantic"
-version = "0.1.0"
-source = "git+https://github.com/david-engelmann/perishables?rev=2d5681a4323fda8bc69beabb05f73b062529aa68#2d5681a4323fda8bc69beabb05f73b062529aa68"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c488515c61f0e1b7fabb0dd00a532cf74aa97a98b03d10fe1988b699a94d957"
 dependencies = [
  "perishables-core",
 ]
